@@ -94,7 +94,16 @@ export async function generateContent({
           throw error;
         }
       }
-      throw quotaError || modelError || new Error('Không gọi được model AI đã chọn.');
+      const failure = quotaError || modelError;
+      if (failure) {
+        const failureText = String(failure.message || '');
+        if (/high demand|overloaded|service unavailable|try again later/i.test(failureText)) {
+          const error = new Error('Model AI đang quá tải lúc này (high demand), vui lòng thử lại sau.');
+          error.status = failure.status;
+          throw error;
+        }
+      }
+      throw failure || new Error('Không gọi được model AI đã chọn.');
     },
     { signal, onAttempt, noRetry: false }
   );

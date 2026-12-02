@@ -128,13 +128,17 @@ export function classifyError(error) {
       lower
     );
   const unavailableKey = /api has not been used|api.*is disabled|key.*(?:blocked|revoked)|api key.*(?:permission|restriction)/.test(lower);
+  // Model overload: "This model is currently experiencing high demand. Spikes in demand are usually temporary."
+  const overloaded =
+    status === 503 ||
+    /high demand|demand spikes|service unavailable|temporarily unavailable|try again later|overloaded/i.test(lower);
   const model =
-    /model/.test(lower) &&
-    (/not found|not supported|unsupported|not available|permission|access|denied/.test(lower) || status === 404);
+    (/model/.test(lower) && (/not found|not supported|unsupported|not available|permission|access|denied/.test(lower) || status === 404));
   return {
     advance: invalidKey || quota || unavailableKey,
     invalid: invalidKey || unavailableKey,
-    retry: status === 408 || (status >= 500 && status <= 599),
+    retry: status === 408 || (status >= 500 && status <= 599) || overloaded,
+    overloaded,
     model
   };
 }
@@ -145,8 +149,11 @@ async function attemptWithRetry(task, signal) {
     try {
       return await task();
     } catch (error) {
-      if (!classifyError(error).retry || retry >= 1) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      const reason = classifyError(error);
+      if (!reason.retry || retry >= 1) throw error;
+      const status = Number(error && (error.status || error.code)) || 0;
+      const delay = status >= 500 || reason.overloaded ? 8000 : 600;
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }
