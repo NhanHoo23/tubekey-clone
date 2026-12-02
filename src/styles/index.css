@@ -1379,7 +1379,7 @@ select.vtw-main-input { padding: 0 6px; }
 .tk-niche-scan-chip:hover { background: #1d4ed8; }
 .tk-niche-scan-chip:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.tk-niche-filterwrap { flex: 1; min-width: 0; }
+.tk-niche-filterwrap { min-width: 0; }
 .tk-niche-drop { position: relative; display: inline-flex; }
 .tk-niche-panel {
   position: absolute;
