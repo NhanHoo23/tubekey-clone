@@ -1379,6 +1379,64 @@ select.vtw-main-input { padding: 0 6px; }
 .tk-niche-scan-chip:hover { background: #1d4ed8; }
 .tk-niche-scan-chip:disabled { opacity: 0.6; cursor: not-allowed; }
 
+.tk-niche-filterwrap { flex: 1; min-width: 0; }
+.tk-niche-panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.tk-niche-panel--countries { flex-direction: column; align-items: stretch; }
+.tk-niche-panel-btn {
+  padding: 5px 12px;
+  border: 1px solid #93c5fd;
+  border-radius: 6px;
+  background: #fff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tk-niche-panel-btn:hover { background: #eff6ff; }
+.tk-niche-panel-btn.is-active { border-color: #2563eb; background: #2563eb; color: #fff; }
+.tk-niche-panel-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tk-niche-panel-range label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #334155; }
+.tk-niche-panel-range input {
+  width: 90px;
+  padding: 4px 6px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.tk-niche-panel-apply {
+  padding: 5px 14px;
+  border: 1px solid #1d4ed8;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tk-niche-panel-apply:hover { background: #1d4ed8; }
+.tk-niche-panel-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.tk-niche-panel-range-title { font-size: 11px; font-weight: 700; color: #334155; }
+.tk-niche-country-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.tk-niche-country { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #334155; }
+.tk-niche-results-line { margin-top: 8px; font-size: 11px; color: #475569; }
+
 .vtw-niche-body {
   display: flex;
   flex-direction: column;

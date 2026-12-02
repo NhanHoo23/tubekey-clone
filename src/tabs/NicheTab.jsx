@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Square, Sparkles, Trash2, ExternalLink, Play, Users, Flame, Eye, Copy, History, Zap, LineChart } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { COUNTRIES, REGION_PROFILES, NICHE_CATEGORIES } from '../lib/config';
 import { generateContent, extractJson } from '../lib/gemini';
 import { searchVideos, getChannels, getVideos } from '../lib/youtube';
 import { KEYS, loadJSON, saveJSON } from '../lib/store';
-import { formatCompact, formatNumber, formatDate, vph, downloadText } from '../lib/format';
+import { formatCompact, formatNumber, formatDate, vph, downloadText, isoDurationToSeconds } from '../lib/format';
 import { INTERNAL_MODE } from '../lib/builtin-keys';
 
 export default function NicheTab() {
@@ -23,8 +23,23 @@ export default function NicheTab() {
   const [targetCount, setTargetCount] = useState(100);
   const [keywordLimit, setKeywordLimit] = useState(50);
   const [timeRange, setTimeRange] = useState('30');
-  const [chip, setChip] = useState(null);
   const [tool, setTool] = useState('Video xu hướng');
+  // ---- Bộ lọc kết quả nghiên cứu ngách (clone hành vi tubekey.vn) ----
+  const [filterOpen, setFilterOpen] = useState(null); // 'views'|'subs'|'type'|'country'|'more'|'sort'
+  const [viewsApplied, setViewsApplied] = useState(null); // {min,max} lượt xem đã áp dụng
+  const [viewsMinInput, setViewsMinInput] = useState('');
+  const [viewsMaxInput, setViewsMaxInput] = useState('');
+  const [subsApplied, setSubsApplied] = useState(null); // {min,max} sub đã áp dụng
+  const [subsMinInput, setSubsMinInput] = useState('');
+  const [subsMaxInput, setSubsMaxInput] = useState('250000');
+  const [contentType, setContentType] = useState('all'); // all | long | short
+  const [countries, setCountries] = useState([]); // [] = tất cả; '*' = toàn cầu
+  const [hdOnly, setHdOnly] = useState(false);
+  const [captionOnly, setCaptionOnly] = useState(false);
+  const [durApplied, setDurApplied] = useState(null); // {min,max} phút
+  const [durMinInput, setDurMinInput] = useState('');
+  const [durMaxInput, setDurMaxInput] = useState('');
+  const [sortBy, setSortBy] = useState('relevance'); // relevance|newest|views|subs
   const abort = useAbort();
   const stopRef = useRef(false);
 
@@ -158,18 +173,22 @@ export default function NicheTab() {
         statById[d.id] = {
           views: Number(d.statistics.viewCount || 0),
           likes: Number(d.statistics.likeCount || 0),
-          comments: Number(d.statistics.commentCount || 0)
+          comments: Number(d.statistics.commentCount || 0),
+          durationSec: isoDurationToSeconds(d.contentDetails && d.contentDetails.duration),
+          hd: !!(d.contentDetails && d.contentDetails.definition === 'high'),
+          caption: String(d.contentDetails && d.contentDetails.caption) === 'true'
         };
       }
-      const fullVideos = videos.map((v) => ({
-        ...v,
-        ...(statById[v.videoId] || { views: 0, likes: 0, comments: 0 }),
-        vph: Math.round(vph(statById[v.videoId] ? statById[v.videoId].views : 0, v.publishedAt))
-      }));
       const channelIds = Array.from(new Set(videos.map((v) => v.channelId)));
       setProgress(75);
       setStatus(`Đang lấy thông tin ${channelIds.length} kênh cùng ngách…`);
       const channels = channelIds.length ? await getChannels({ ids: channelIds, keys: ytKeys, signal }) : [];
+      const subsByChannel = {};
+      const countryByChannel = {};
+      for (const ch of channels) {
+        subsByChannel[ch.id] = Number(ch.statistics.subscriberCount || 0);
+        countryByChannel[ch.id] = ch.snippet.country || '';
+      }
       const channelRows = channels.map((ch) => ({
         id: ch.id,
         title: ch.snippet.title,
@@ -179,6 +198,21 @@ export default function NicheTab() {
         videos: Number(ch.statistics.videoCount || 0),
         country: ch.snippet.country || ''
       })).sort((a, b) => b.subs - a.subs);
+      const fullVideos = videos.map((v) => {
+        const s = statById[v.videoId] || { views: 0, likes: 0, comments: 0, durationSec: 0, hd: false, caption: false };
+        return {
+          ...v,
+          views: s.views,
+          likes: s.likes,
+          comments: s.comments,
+          durationSec: s.durationSec,
+          hd: s.hd,
+          caption: s.caption,
+          subs: subsByChannel[v.channelId] || 0,
+          country: countryByChannel[v.channelId] || '',
+          vph: Math.round(vph(s.views, v.publishedAt))
+        };
+      });
 
       const summary = {
         trendVideos: fullVideos.filter((v) => v.vph >= 1000).length,
@@ -227,18 +261,69 @@ export default function NicheTab() {
     generateNiches();
   };
 
-  const resetFilters = () => {
-    setSeedKeyword('');
-    setCategory(null);
-    setTargetCount(100);
-    setKeywordLimit(50);
-    setTimeRange('90');
-    setNiches([]);
-    setNicheData(null);
-    setActiveNiche(null);
-    setStatus('');
-    setProgress(0);
+  // Xóa bỏ lọc: chỉ xóa bộ lọc kết quả (như tubekey.vn).
+  const clearFilters = () => {
+    setFilterOpen(null);
+    setViewsApplied(null);
+    setViewsMinInput('');
+    setViewsMaxInput('');
+    setSubsApplied(null);
+    setSubsMinInput('');
+    setSubsMaxInput('250000');
+    setContentType('all');
+    setCountries([]);
+    setHdOnly(false);
+    setCaptionOnly(false);
+    setDurApplied(null);
+    setDurMinInput('');
+    setDurMaxInput('');
+    setSortBy('relevance');
   };
+
+  // Lọc + sắp xếp video kết quả (như tubekey.vn).
+  const filteredVideos = useMemo(() => {
+    const src = (nicheData && nicheData.videos) || [];
+    const out = src.filter((v) => {
+      const views = v.views || 0;
+      if (viewsApplied) {
+        if (views < (viewsApplied.min || 0)) return false;
+        if (viewsApplied.max != null && views > viewsApplied.max) return false;
+      }
+      const subs = v.subs || 0;
+      if (subsApplied) {
+        if (subs < (subsApplied.min || 0)) return false;
+        if (subsApplied.max != null && subs > subsApplied.max) return false;
+      }
+      if (contentType === 'long' && (v.durationSec || 0) <= 180) return false;
+      if (contentType === 'short' && (v.durationSec || 0) > 180) return false;
+      if (countries.length && !countries.includes('*')) {
+        if (!countries.includes(v.country)) return false;
+      }
+      if (hdOnly && !v.hd) return false;
+      if (captionOnly && !v.caption) return false;
+      if (durApplied) {
+        const mins = (v.durationSec || 0) / 60;
+        if (mins < (durApplied.min || 0)) return false;
+        if (durApplied.max != null && mins > durApplied.max) return false;
+      }
+      return true;
+    });
+    const sorted = [...out];
+    if (sortBy === 'newest') sorted.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
+    else if (sortBy === 'views') sorted.sort((a, b) => (b.views || 0) - (a.views || 0));
+    else if (sortBy === 'subs') sorted.sort((a, b) => (b.subs || 0) - (a.subs || 0));
+    return sorted;
+  }, [nicheData, viewsApplied, subsApplied, contentType, countries, hdOnly, captionOnly, durApplied, sortBy]);
+
+  const anyFilterActive =
+    !!viewsApplied ||
+    !!subsApplied ||
+    contentType !== 'all' ||
+    countries.length > 0 ||
+    hdOnly ||
+    captionOnly ||
+    !!durApplied ||
+    sortBy !== 'relevance';
 
   return (
     <div className="vtw-niche-layout">
@@ -390,57 +475,225 @@ export default function NicheTab() {
 
       {/* ---- Content ---- */}
       <div className="vtw-niche-content">
-        <div className="tk-niche-filters">
-          <div className="tk-niche-scroll">
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Lượt xem' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Lượt xem' ? null : 'Lượt xem'))}
-            >
-              Lượt xem
-            </button>
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Người đăng ký ≤ 250.000' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Người đăng ký ≤ 250.000' ? null : 'Người đăng ký ≤ 250.000'))}
-            >
-              Người đăng ký ≤ 250.000
-            </button>
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Loại nội dung' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Loại nội dung' ? null : 'Loại nội dung'))}
-            >
-              Loại nội dung
-            </button>
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Quốc gia kênh' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Quốc gia kênh' ? null : 'Quốc gia kênh'))}
-            >
-              Quốc gia kênh
-            </button>
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Lọc thêm' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Lọc thêm' ? null : 'Lọc thêm'))}
-            >
-              Lọc thêm
-            </button>
-            <button
-              type="button"
-              className={`tk-niche-chip${chip === 'Sắp xếp' ? ' is-active' : ''}`}
-              onClick={() => setChip((prev) => (prev === 'Sắp xếp' ? null : 'Sắp xếp'))}
-            >
-              Sắp xếp
-            </button>
-            <button type="button" className="tk-niche-chip tk-niche-chip--red" onClick={resetFilters}>
-              Xóa bỏ lọc
-            </button>
-            <button type="button" className="tk-niche-scan-chip" onClick={analyzeNow} disabled={loading}>
-              Quét
-            </button>
+        <div className="tk-niche-filterwrap">
+          <div className="tk-niche-filters">
+            <div className="tk-niche-scroll">
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'views' || viewsApplied ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'views' ? null : 'views'))}
+              >
+                Lượt xem
+              </button>
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'subs' || subsApplied ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'subs' ? null : 'subs'))}
+              >
+                Người đăng ký: ≤ 250.000
+              </button>
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'type' || contentType !== 'all' ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'type' ? null : 'type'))}
+              >
+                Loại nội dung
+              </button>
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'country' || countries.length ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'country' ? null : 'country'))}
+              >
+                Quốc gia kênh
+              </button>
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'more' || hdOnly || captionOnly || durApplied ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'more' ? null : 'more'))}
+              >
+                Lọc thêm
+              </button>
+              <button
+                type="button"
+                className={`tk-niche-chip${filterOpen === 'sort' || sortBy !== 'relevance' ? ' is-active' : ''}`}
+                onClick={() => setFilterOpen((prev) => (prev === 'sort' ? null : 'sort'))}
+              >
+                Sắp xếp
+              </button>
+              <button type="button" className="tk-niche-chip tk-niche-chip--red" onClick={clearFilters}>
+                Xóa bỏ lọc
+              </button>
+              <button type="button" className="tk-niche-scan-chip" onClick={analyzeNow} disabled={loading}>
+                {nicheData ? 'Quét lại' : 'Quét'}
+              </button>
+            </div>
+
+            {filterOpen === 'views' && (
+              <div className="tk-niche-panel" role="group" aria-label="Lượt xem">
+                {[
+                  ['Tất cả', null],
+                  ['10.000+', 10000],
+                  ['100.000+', 100000],
+                  ['500.000+', 500000],
+                  ['1.000.000+', 1000000]
+                ].map(([label, val]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`tk-niche-panel-btn${(viewsApplied === null && label === 'Tất cả' && !viewsMinInput && !viewsMaxInput) || (viewsApplied && viewsApplied.min === val && viewsApplied.max == null) ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setViewsApplied(val == null ? null : { min: val, max: null });
+                      setViewsMinInput(val == null ? '' : String(val));
+                      setViewsMaxInput('');
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <div className="tk-niche-panel-range">
+                  <label>Từ <input type="number" min="0" value={viewsMinInput} onChange={(e) => setViewsMinInput(e.target.value)} /></label>
+                  <label>Đến <input type="number" min="0" value={viewsMaxInput} onChange={(e) => setViewsMaxInput(e.target.value)} /></label>
+                  <button
+                    type="button"
+                    className="tk-niche-panel-apply"
+                    onClick={() =>
+                      setViewsApplied({
+                        min: viewsMinInput === '' ? null : Number(viewsMinInput),
+                        max: viewsMaxInput === '' ? null : Number(viewsMaxInput)
+                      })
+                    }
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {filterOpen === 'subs' && (
+              <div className="tk-niche-panel" role="group" aria-label="Người đăng ký">
+                {[
+                  ['Tất cả', null],
+                  ['1.000+', 1000],
+                  ['10.000+', 10000],
+                  ['100.000+', 100000],
+                  ['500.000+', 500000],
+                  ['1 triệu+', 1000000]
+                ].map(([label, val]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`tk-niche-panel-btn${(subsApplied === null && label === 'Tất cả') || (subsApplied && subsApplied.min === val && subsApplied.max == null) ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setSubsApplied(val == null ? null : { min: val, max: null });
+                      setSubsMinInput(val == null ? '' : String(val));
+                      setSubsMaxInput('');
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <div className="tk-niche-panel-range">
+                  <label>Từ <input type="number" min="0" value={subsMinInput} onChange={(e) => setSubsMinInput(e.target.value)} /></label>
+                  <label>Đến <input type="number" min="0" value={subsMaxInput} onChange={(e) => setSubsMaxInput(e.target.value)} /></label>
+                  <button
+                    type="button"
+                    className="tk-niche-panel-apply"
+                    onClick={() =>
+                      setSubsApplied({
+                        min: subsMinInput === '' ? null : Number(subsMinInput),
+                        max: subsMaxInput === '' ? null : Number(subsMaxInput)
+                      })
+                    }
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {filterOpen === 'type' && (
+              <div className="tk-niche-panel" role="group" aria-label="Loại nội dung">
+                <button type="button" className={`tk-niche-panel-btn${contentType === 'all' ? ' is-active' : ''}`} onClick={() => setContentType('all')}>
+                  Tất cả
+                </button>
+                <button type="button" className={`tk-niche-panel-btn${contentType === 'long' ? ' is-active' : ''}`} onClick={() => setContentType('long')}>
+                  Video dài (trên 3 phút)
+                </button>
+                <button type="button" className={`tk-niche-panel-btn${contentType === 'short' ? ' is-active' : ''}`} onClick={() => setContentType('short')}>
+                  Video ngắn (tối đa 3 phút)
+                </button>
+              </div>
+            )}
+
+            {filterOpen === 'country' && (
+              <div className="tk-niche-panel tk-niche-panel--countries" role="group" aria-label="Quốc gia kênh">
+                <div className="tk-niche-country-list">
+                  {[...COUNTRIES, { code: '*', name: 'Toàn cầu' }].map((c) => (
+                    <label key={c.code} className="tk-niche-country">
+                      <input
+                        type="checkbox"
+                        checked={countries.includes(c.code)}
+                        onChange={(e) => {
+                          setCountries((prev) =>
+                            e.target.checked ? [...prev, c.code] : prev.filter((x) => x !== c.code)
+                          );
+                        }}
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+                </div>
+                <div className="tk-niche-panel-actions">
+                  <button type="button" className="tk-niche-panel-apply" onClick={() => setCountries([])}>Bỏ chọn</button>
+                  <button type="button" className="tk-niche-panel-apply" onClick={() => setFilterOpen(null)}>Xong</button>
+                </div>
+              </div>
+            )}
+
+            {filterOpen === 'more' && (
+              <div className="tk-niche-panel" role="group" aria-label="Lọc thêm">
+                <label className="tk-niche-country">
+                  <input type="checkbox" checked={hdOnly} onChange={(e) => setHdOnly(e.target.checked)} /> Video HD
+                </label>
+                <label className="tk-niche-country">
+                  <input type="checkbox" checked={captionOnly} onChange={(e) => setCaptionOnly(e.target.checked)} /> Có phụ đề
+                </label>
+                <div className="tk-niche-panel-range-title">Thời lượng (phút)</div>
+                <div className="tk-niche-panel-range">
+                  <label>Từ <input type="number" min="0" value={durMinInput} onChange={(e) => setDurMinInput(e.target.value)} /></label>
+                  <label>Đến <input type="number" min="0" value={durMaxInput} onChange={(e) => setDurMaxInput(e.target.value)} /></label>
+                  <button
+                    type="button"
+                    className="tk-niche-panel-apply"
+                    onClick={() =>
+                      setDurApplied({
+                        min: durMinInput === '' ? null : Number(durMinInput),
+                        max: durMaxInput === '' ? null : Number(durMaxInput)
+                      })
+                    }
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {filterOpen === 'sort' && (
+              <div className="tk-niche-panel" role="group" aria-label="Sắp xếp">
+                <button type="button" className={`tk-niche-panel-btn${sortBy === 'relevance' ? ' is-active' : ''}`} onClick={() => { setSortBy('relevance'); setFilterOpen(null); }}>Phù hợp nhất</button>
+                <button type="button" className={`tk-niche-panel-btn${sortBy === 'newest' ? ' is-active' : ''}`} onClick={() => { setSortBy('newest'); setFilterOpen(null); }}>Mới nhất</button>
+                <button type="button" className={`tk-niche-panel-btn${sortBy === 'views' ? ' is-active' : ''}`} onClick={() => { setSortBy('views'); setFilterOpen(null); }}>Lượt xem cao</button>
+                <button type="button" className={`tk-niche-panel-btn${sortBy === 'subs' ? ' is-active' : ''}`} onClick={() => { setSortBy('subs'); setFilterOpen(null); }}>Nhiều đăng ký</button>
+              </div>
+            )}
           </div>
+
+          {nicheData && (
+            <div className="tk-niche-results-line">
+              Hiển thị {filteredVideos.length}/{nicheData.videos.length} video
+              {anyFilterActive ? ' · Đang xem dữ liệu lần quét trước. Quét lại để áp dụng lựa chọn mới.' : ''}
+            </div>
+          )}
         </div>
 
         <div className="vtw-niche-body">
@@ -538,14 +791,14 @@ export default function NicheTab() {
                   <div className="vtw-results-header">
                     <div className="vtw-results-heading">
                       <div className="vtw-results-title">VIDEO NGÁCH "{activeNiche.title.toUpperCase()}"</div>
-                      <span className="vtw-results-count">{nicheData.videos.length}</span>
+                      <span className="vtw-results-count">{filteredVideos.length}</span>
                     </div>
                     <div className="vtw-results-actions">
                       <button
                         type="button"
                         className="vtw-action-btn vtw-action-btn--green"
                         onClick={() => {
-                          const lines = nicheData.videos.map((v) => [v.title, v.channelTitle, formatNumber(v.views), formatDate(v.publishedAt), v.vph, 'https://www.youtube.com/watch?v=' + v.videoId]);
+                          const lines = filteredVideos.map((v) => [v.title, v.channelTitle, formatNumber(v.views), formatDate(v.publishedAt), v.vph, 'https://www.youtube.com/watch?v=' + v.videoId]);
                           downloadText(
                             'ngach-video.csv',
                             '\uFEFF' + ['Tiêu đề,Kênh,Views,Ngày đăng,VPH,URL'].concat(lines.map((l) => l.map((x) => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(','))).join('\n'),
@@ -560,7 +813,7 @@ export default function NicheTab() {
                   </div>
                   <div className="vtw-niche-video-pad">
                     <div className="tk-niche-video-grid">
-                      {nicheData.videos.map((v) => (
+                      {filteredVideos.map((v) => (
                         <div key={v.videoId} className="tk-niche-video-card">
                           <button
                             type="button"
