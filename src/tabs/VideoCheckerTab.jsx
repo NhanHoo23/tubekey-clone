@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileVideo, Sparkles, Copy, Square, ExternalLink, ThumbsUp, MessageSquare, Eye, Clock, Trash2 } from 'lucide-react';
+import { FileVideo, Sparkles, Copy, Square, ExternalLink, ThumbsUp, MessageSquare, Eye, Clock, Trash2, Search, RotateCcw } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { getVideos, parseVideoInput, getChannels } from '../lib/youtube';
 import { generateContent } from '../lib/gemini';
@@ -133,71 +133,88 @@ export default function VideoCheckerTab() {
 
   return (
     <div>
-      <div className="vtw-spy-toolbar">
-        <input
-          type="text"
-          className="vtw-main-input flex-1 min-w-[260px] h-9"
-          placeholder="Dán link video YouTube (youtube.com/watch?v=... hoặc youtu.be/... hoặc shorts/...)"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !loading) check();
-          }}
-        />
-        {loading ? (
-          <button type="button" className="vtw-stop-btn h-9" onClick={() => abort.cancel()}>
-            <Square size={13} className="inline mr-1" /> DỪNG
-          </button>
-        ) : (
-          <button type="button" className="vtw-scan-btn h-9" onClick={check}>
-            <FileVideo size={14} className="inline mr-1" /> KIỂM TRA VIDEO
-          </button>
-        )}
-        <button
-          type="button"
-          className="px-5 h-9 rounded-[10px] bg-[#8e44ad] text-white font-black uppercase shadow-md hover:brightness-110 disabled:opacity-50"
-          onClick={analyze}
-          disabled={analyzing || !video}
-        >
-          <Sparkles size={13} className="inline mr-1" /> {analyzing ? 'ĐANG PHÂN TÍCH…' : 'PHÂN TÍCH AI'}
-        </button>
+      <div className="vtw-hero-card vtw-hero-card--video">
+        <div className="vtw-hero-head">
+          <span className="vtw-hero-icon">
+            <FileVideo size={20} />
+          </span>
+          <h2 className="vtw-hero-title">KIỂM TRA THÔNG TIN VIDEO</h2>
+        </div>
+        <p className="vtw-hero-desc">
+          Phân tích nhanh dữ liệu video: lượt xem, lượt thích, bình luận, thời lượng, giả đăng, RPM ước tính và gợi ý tối ưu.
+        </p>
+        <div className="vtw-hero-form">
+          <div className="vtw-hero-input">
+            <Search size={17} />
+            <input
+              type="text"
+              placeholder="Dán link YouTube hoặc Video ID"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !loading) check();
+              }}
+            />
+          </div>
+          {loading ? (
+            <button type="button" className="vtw-hero-btn vtw-hero-btn--stop" onClick={() => abort.cancel()}>
+              <Square size={15} /> Dừng
+            </button>
+          ) : (
+            <button type="button" className="vtw-hero-btn" onClick={check}>
+              <RotateCcw size={16} /> Kiểm tra Video
+            </button>
+          )}
+        </div>
       </div>
 
-      {status && <div className="text-[11px] text-[#555] mt-2">{status}</div>}
+      {status && <div className="vtw-toolbar-status">{status}</div>}
 
       {video && (
         <>
-          <div className="vtw-results-box mt-4">
+          <div className="vtw-results-box">
             <div className="vtw-results-header">
-              <div className="vtw-results-title">THÔNG TIN VIDEO</div>
-              <a
-                href={`https://www.youtube.com/watch?v=${video.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[10px] underline opacity-90 flex items-center gap-1"
-              >
-                Mở trên YouTube <ExternalLink size={10} />
-              </a>
+              <div className="vtw-results-heading">
+                <div className="vtw-results-title">THÔNG TIN VIDEO</div>
+                <a
+                  href={`https://www.youtube.com/watch?v=${video.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="vtw-results-link"
+                >
+                  Mở trên YouTube <ExternalLink size={10} />
+                </a>
+              </div>
+              <div className="vtw-results-actions">
+                <button
+                  type="button"
+                  className="vtw-action-btn vtw-action-btn--purple"
+                  onClick={analyze}
+                  disabled={analyzing || !video}
+                >
+                  <Sparkles size={12} /> {analyzing ? 'ĐANG PHÂN TÍCH…' : 'PHÂN TÍCH AI'}
+                </button>
+              </div>
             </div>
-            <div className="p-4 flex flex-col md:flex-row gap-4">
+            <div className="vtw-video-detail">
               <button
                 type="button"
-                className="md:w-[280px] shrink-0 rounded-lg overflow-hidden border border-[#e2e8f0] bg-black"
+                className="vtw-video-thumb"
                 onClick={() => openVideoPreview(video.id, video.title)}
                 title="Xem trước video"
               >
                 {video.thumbnail ? (
-                  <img src={video.thumbnail} alt="" className="w-full aspect-video object-cover" referrerPolicy="no-referrer" />
+                  <img src={video.thumbnail} alt="" referrerPolicy="no-referrer" />
                 ) : null}
               </button>
-              <div className="min-w-0 flex-1">
-                <div className="font-black text-[13px] text-[#1e293b] leading-snug">{video.title}</div>
-                <div className="text-[11px] text-[#64748b] mt-1">
+              <div className="vtw-video-info">
+                <div className="vtw-video-title">{video.title}</div>
+                <div className="vtw-video-meta">
                   Kênh: <strong>{video.channelTitle}</strong>
                   {channelInfo ? ` · ${formatCompact(channelInfo.statistics.subscriberCount)} sub` : ''}
                   {' '}· Đăng {formatDate(video.publishedAt)} · Thời lượng {video.duration}
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+                <div className="vtw-video-stats">
                   <Stat label="Views" value={formatNumber(video.views)} icon={<Eye size={12} />} color="#e74c3c" />
                   <Stat label="Likes" value={formatNumber(video.likes)} icon={<ThumbsUp size={12} />} color="#2563eb" />
                   <Stat label="Comments" value={formatNumber(video.comments)} icon={<MessageSquare size={12} />} color="#16a34a" />
@@ -206,14 +223,12 @@ export default function VideoCheckerTab() {
               </div>
             </div>
 
-            <div className="border-t border-[#eee] p-4">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="font-black text-[11px] text-[#2c3e50] uppercase">
-                  Tags ({video.tags.length}) — bấm copy để dùng lại
-                </div>
+            <div className="vtw-video-tags">
+              <div className="vtw-video-tags-head">
+                <div className="vtw-video-tags-title">Tags ({video.tags.length}) — bấm copy để dùng lại</div>
                 <button
                   type="button"
-                  className="px-3 py-1.5 rounded-md bg-[#eff6ff] text-[#1d4ed8] border border-[#bfdbfe] font-bold text-[11px] flex items-center gap-1 hover:bg-[#dbeafe] disabled:opacity-50"
+                  className="vtw-mini-btn vtw-mini-btn--blue"
                   onClick={copyTags}
                   disabled={!video.tags.length}
                 >
@@ -221,22 +236,20 @@ export default function VideoCheckerTab() {
                 </button>
               </div>
               {video.tags.length ? (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="vtw-tag-list">
                   {video.tags.map((t, i) => (
-                    <span key={i} className="vtw-badge bg-[#f1f5f9] text-[#475569]">
-                      {t}
-                    </span>
+                    <span key={i} className="vtw-tag">{t}</span>
                   ))}
                 </div>
               ) : (
-                <div className="text-[11px] text-[#94a3b8]">Video không có tags.</div>
+                <div className="vtw-subtext">Video không có tags.</div>
               )}
             </div>
           </div>
 
           {analysis && (
-            <div className="mt-4">
-              <div className="text-[11px] font-black uppercase text-[#8e44ad] mb-2">Phân tích video (AI)</div>
+            <div className="vtw-report-block">
+              <div className="vtw-report-label">Phân tích video (AI)</div>
               <div className="vtw-spy-report">{analysis}</div>
             </div>
           )}
@@ -244,39 +257,42 @@ export default function VideoCheckerTab() {
       )}
 
       {!!history.length && (
-        <div className="vtw-results-box mt-4">
-          <div className="vtw-results-header" style={{ background: '#475569' }}>
-            <div className="vtw-results-title">VIDEO ĐÃ KIỂM TRA GẦN ĐÂY ({history.length})</div>
+        <div className="vtw-results-box">
+          <div className="vtw-results-header">
+            <div className="vtw-results-heading">
+              <div className="vtw-results-title">VIDEO ĐÃ KIỂM TRA GẦN ĐÂY</div>
+              <span className="vtw-results-count">{history.length}</span>
+            </div>
           </div>
           <div className="vtw-tracking-table-box">
             <table className="vtw-tracking-table">
               <thead>
                 <tr>
-                  <th className="px-2 py-1 border-r border-[#ccc]">Video</th>
-                  <th className="px-2 py-1 border-r border-[#ccc] text-right">Views</th>
-                  <th className="px-2 py-1 border-r border-[#ccc]">Kiểm tra lúc</th>
-                  <th className="px-2 py-1 text-center w-16">Xóa</th>
+                  <th>Video</th>
+                  <th className="vtw-cell-right">Views</th>
+                  <th>Kiểm tra lúc</th>
+                  <th className="vtw-cell-center">Xóa</th>
                 </tr>
               </thead>
               <tbody>
                 {history.map((h) => (
                   <tr key={h.id}>
-                    <td>
+                    <td className="vtw-cell-video">
                       <button
                         type="button"
-                        className="text-left text-[#2563eb] hover:underline font-bold truncate block max-w-[420px]"
+                        className="vtw-video-link"
                         onClick={() => setInput(h.id)}
                         title={h.title}
                       >
                         {h.title}
                       </button>
                     </td>
-                    <td className="text-right">{formatCompact(h.views)}</td>
+                    <td className="vtw-cell-right">{formatCompact(h.views)}</td>
                     <td>{new Date(h.checkedAt).toLocaleString('vi-VN')}</td>
-                    <td className="text-center">
+                    <td className="vtw-cell-center">
                       <button
                         type="button"
-                        className="text-[#dc2626] p-1 rounded hover:bg-[#fee2e2]"
+                        className="vtw-icon-btn vtw-icon-btn--red"
                         onClick={() => {
                           const next = history.filter((x) => x.id !== h.id);
                           setHistory(next);

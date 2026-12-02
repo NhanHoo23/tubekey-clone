@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Crosshair, Square, Download, Trash2, FileText, ExternalLink, Users, Eye, Video } from 'lucide-react';
+import { Crosshair, Square, Download, Trash2, FileText, ExternalLink, Users, Eye, Video, History, Sparkles } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { getChannels, getChannelUploads, getVideos, searchChannels, parseChannelInput } from '../lib/youtube';
 import { generateContent } from '../lib/gemini';
@@ -20,6 +20,7 @@ export default function SpyTab() {
   const [uploads, setUploads] = useState([]);
   const [report, setReport] = useState('');
   const [projects, setProjects] = useState(() => loadJSON(KEYS.spyProjects, []));
+  const [historyOpen, setHistoryOpen] = useState(false);
   const abort = useAbort();
   const pendingSpy = useRef(null);
 
@@ -203,11 +204,13 @@ export default function SpyTab() {
 
   return (
     <div>
-      <div className="vtw-spy-toolbar">
+      <div className="vtw-toolbar-card vtw-spy-card">
+        <label className="vtw-toolbar-label" htmlFor="spy-channel-input">Channel ID:</label>
         <input
+          id="spy-channel-input"
           type="text"
-          className="vtw-main-input flex-1 min-w-[260px] h-9"
-          placeholder="Dán link kênh YouTube (youtube.com/channel/UC... hoặc @handle) hoặc ID kênh"
+          className="vtw-main-input vtw-spy-input"
+          placeholder="UC... hoặc URL kênh"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -215,54 +218,29 @@ export default function SpyTab() {
           }}
         />
         {loading ? (
-          <button type="button" className="vtw-stop-btn h-9" onClick={stop}>
-            <Square size={13} className="inline mr-1" /> DỪNG
+          <button type="button" className="vtw-spy-action vtw-spy-action--stop" onClick={stop}>
+            <Square size={13} /> DỪNG
           </button>
         ) : (
-          <button
-            type="button"
-            className="vtw-scan-btn h-9"
-            onClick={runSpy}
-          >
-            <Crosshair size={14} className="inline mr-1" /> SPY KÊNH
+          <button type="button" className="vtw-spy-action vtw-spy-action--green" onClick={runSpy}>
+            <Crosshair size={14} /> PHÂN TÍCH SPY
           </button>
         )}
         <button
           type="button"
-          className="px-5 h-9 rounded-[10px] bg-[#8e44ad] text-white font-black uppercase shadow-md hover:brightness-110 disabled:opacity-50"
-          onClick={analyzeAI}
-          disabled={analyzing || !channel}
+          className="vtw-history-btn"
+          onClick={() => setHistoryOpen((v) => !v)}
+          aria-expanded={historyOpen}
         >
-          {analyzing ? 'ĐANG PHÂN TÍCH…' : 'PHÂN TÍCH AI'}
-        </button>
-        <button
-          type="button"
-          className="px-4 h-9 rounded-[10px] bg-[#16a34a] text-white font-bold text-[11px] hover:brightness-110 disabled:opacity-50 flex items-center gap-1"
-          onClick={exportReport}
-          disabled={!channel}
-        >
-          <Download size={13} /> Xuất báo cáo
-        </button>
-        <button
-          type="button"
-          className="px-4 h-9 rounded-[10px] bg-[#0ea5e9] text-white font-bold text-[11px] hover:brightness-110 disabled:opacity-50 flex items-center gap-1"
-          onClick={saveProject}
-          disabled={!channel}
-        >
-          <FileText size={13} /> Lưu dự án
+          <History size={14} /> LỊCH SỬ DỰ ÁN ({projects.length})
         </button>
       </div>
 
-      {(loading || analyzing) && (
-        <div className="text-[11px] text-[#555] mt-2">{status}</div>
-      )}
-      {!loading && !analyzing && status && (
-        <div className="text-[10px] text-[#777] mt-2">{status}</div>
-      )}
+      {status && <div className="vtw-toolbar-status">{status}</div>}
 
       {channel && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 mt-4">
+          <div className="vtw-stat-grid">
             <StatCard label="Kênh" value={channel.snippet.title} icon={<Crosshair size={13} />} color="#8e44ad" small />
             <StatCard label="Subscribers" value={formatCompact(st.subscriberCount)} icon={<Users size={13} />} color="#2563eb" />
             <StatCard label="Tổng View" value={formatCompact(st.viewCount)} icon={<Eye size={13} />} color="#e74c3c" />
@@ -271,33 +249,63 @@ export default function SpyTab() {
             <StatCard label="VPH TB (mới)" value={formatNumber(avgVph)} icon={<Video size={13} />} color="#9b59b6" />
           </div>
 
-          <div className="vtw-results-box mt-4">
+          <div className="vtw-results-box">
             <div className="vtw-results-header">
-              <div className="vtw-results-title">DANH SÁCH VIDEO MỚI NHẤT ({uploads.length})</div>
-              <div className="text-[10px] opacity-90">
-                Video VPH ≥ 5000: <strong>{recentViral}</strong> — {recentViral >= 5 ? 'Kênh có lực kéo thật' : 'cần theo dõi thêm'}
+              <div className="vtw-results-heading">
+                <div className="vtw-results-title">DANH SÁCH VIDEO MỚI NHẤT</div>
+                <span className="vtw-results-count">{uploads.length}</span>
+                <span className="vtw-results-note">
+                  Video VPH ≥ 5000: <strong>{recentViral}</strong> —{' '}
+                  {recentViral >= 5 ? 'Kênh có lực kéo thật' : 'cần theo dõi thêm'}
+                </span>
+              </div>
+              <div className="vtw-results-actions">
+                <button
+                  type="button"
+                  className="vtw-action-btn vtw-action-btn--purple"
+                  onClick={analyzeAI}
+                  disabled={analyzing || !channel}
+                >
+                  <Sparkles size={12} /> {analyzing ? 'ĐANG PHÂN TÍCH…' : 'PHÂN TÍCH AI'}
+                </button>
+                <button
+                  type="button"
+                  className="vtw-action-btn vtw-action-btn--green"
+                  onClick={exportReport}
+                  disabled={!channel}
+                >
+                  <Download size={12} /> XUẤT BÁO CÁO
+                </button>
+                <button
+                  type="button"
+                  className="vtw-action-btn vtw-action-btn--blue"
+                  onClick={saveProject}
+                  disabled={!channel}
+                >
+                  <FileText size={12} /> LƯU DỰ ÁN
+                </button>
               </div>
             </div>
             <div className="vtw-tracking-table-box">
               <table className="vtw-tracking-table">
                 <thead>
                   <tr>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc]">Video</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc]">Ngày đăng</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc] text-right">Views</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc] text-right">Likes</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc] text-right">Comments</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc]">Thời lượng</th>
-                    <th className="px-2 py-1 font-normal text-[11px] border-r border-[#ccc] text-right">VPH</th>
+                    <th>Video</th>
+                    <th>Ngày đăng</th>
+                    <th className="vtw-cell-right">Views</th>
+                    <th className="vtw-cell-right">Likes</th>
+                    <th className="vtw-cell-right">Comments</th>
+                    <th>Thời lượng</th>
+                    <th className="vtw-cell-right">VPH</th>
                   </tr>
                 </thead>
                 <tbody>
                   {uploads.map((u) => (
                     <tr key={u.id}>
-                      <td className="max-w-[340px]">
+                      <td className="vtw-cell-video">
                         <button
                           type="button"
-                          className="text-left text-[#2563eb] hover:underline font-bold truncate block max-w-[340px]"
+                          className="vtw-video-link"
                           onClick={() => openVideoPreview(u.id, u.title)}
                           title={u.title}
                         >
@@ -305,11 +313,14 @@ export default function SpyTab() {
                         </button>
                       </td>
                       <td>{formatDate(u.publishedAt)}</td>
-                      <td className="text-right">{formatNumber(u.views)}</td>
-                      <td className="text-right">{formatCompact(u.likes)}</td>
-                      <td className="text-right">{formatCompact(u.comments)}</td>
+                      <td className="vtw-cell-right">{formatNumber(u.views)}</td>
+                      <td className="vtw-cell-right">{formatCompact(u.likes)}</td>
+                      <td className="vtw-cell-right">{formatCompact(u.comments)}</td>
                       <td>{u.duration}</td>
-                      <td className="text-right font-bold" style={{ color: u.vph >= 5000 ? '#16a34a' : u.vph >= 1000 ? '#f59e0b' : '#94a3b8' }}>
+                      <td
+                        className="vtw-cell-right vtw-cell-strong"
+                        style={{ color: u.vph >= 5000 ? '#16a34a' : u.vph >= 1000 ? '#f59e0b' : '#94a3b8' }}
+                      >
                         {formatNumber(u.vph)}
                       </td>
                     </tr>
@@ -320,68 +331,83 @@ export default function SpyTab() {
           </div>
 
           {report && (
-            <div className="mt-4">
-              <div className="text-[11px] font-black uppercase text-[#8e44ad] mb-2">Báo cáo SPY (AI)</div>
+            <div className="vtw-report-block">
+              <div className="vtw-report-label">Báo cáo SPY (AI)</div>
               <div className="vtw-spy-report">{report}</div>
             </div>
           )}
         </>
       )}
 
-      {!!projects.length && (
-        <div className="vtw-results-box mt-4">
-          <div className="vtw-results-header" style={{ background: '#6d28d9' }}>
-            <div className="vtw-results-title">DỰ ÁN SPY ĐÃ LƯU ({projects.length})</div>
+      {historyOpen && (
+        <div className="vtw-results-box">
+          <div className="vtw-results-header">
+            <div className="vtw-results-heading">
+              <div className="vtw-results-title">DỰ ÁN SPY ĐÃ LƯU</div>
+              <span className="vtw-results-count">{projects.length}</span>
+            </div>
+            <div className="vtw-results-actions">
+              <button type="button" className="vtw-action-btn vtw-action-btn--red" onClick={() => setHistoryOpen(false)}>
+                ĐÓNG
+              </button>
+            </div>
           </div>
-          <div className="p-3 grid gap-2">
-            {projects.map((p) => (
-              <div key={p.channelId} className="vtw-spy-profile">
-                {p.thumbnail ? (
-                  <img src={p.thumbnail} alt="" className="w-9 h-9 rounded-full object-cover" referrerPolicy="no-referrer" />
-                ) : null}
-                <div className="min-w-0 flex-1">
-                  <a
-                    href={`https://youtube.com/channel/${p.channelId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-[#2563eb] hover:underline truncate block"
-                  >
-                    {p.name} <ExternalLink size={10} className="inline" />
-                  </a>
-                  <div className="text-[9px] text-[#94a3b8]">
-                    Lưu: {new Date(p.savedAt).toLocaleString('vi-VN')} ·{' '}
-                    {p.stats ? formatCompact(p.stats.subscriberCount) + ' sub' : ''}
-                  </div>
-                  {p.report && (
-                    <div className="text-[10px] text-[#64748b] truncate max-w-[560px]" title={p.report}>
-                      {p.report.split('\n').find((l) => /^[🚀🎯⚠️💀]/.test(l.trim())) || p.report.slice(0, 90) + '…'}
+          {projects.length ? (
+            <div className="vtw-spy-projects">
+              {projects.map((p) => (
+                <div key={p.channelId} className="vtw-spy-profile">
+                  {p.thumbnail ? (
+                    <img src={p.thumbnail} alt="" className="vtw-channel-avatar" referrerPolicy="no-referrer" />
+                  ) : null}
+                  <div className="vtw-spy-profile-main">
+                    <a
+                      href={`https://youtube.com/channel/${p.channelId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="vtw-channel-link"
+                    >
+                      {p.name} <ExternalLink size={10} />
+                    </a>
+                    <div className="vtw-subtext">
+                      Lưu: {new Date(p.savedAt).toLocaleString('vi-VN')} ·{' '}
+                      {p.stats ? formatCompact(p.stats.subscriberCount) + ' sub' : ''}
                     </div>
-                  )}
+                    {p.report && (
+                      <div className="vtw-spy-profile-note" title={p.report}>
+                        {p.report.split('\n').find((l) => /^[🚀🎯⚠️💀]/.test(l.trim())) || p.report.slice(0, 90) + '…'}
+                      </div>
+                    )}
+                  </div>
+                  <div className="vtw-row-actions">
+                    <button
+                      type="button"
+                      className="vtw-mini-btn vtw-mini-btn--green"
+                      onClick={() => {
+                        setInput(p.channelId);
+                        setHistoryOpen(false);
+                      }}
+                    >
+                      SPY LẠI
+                    </button>
+                    <button
+                      type="button"
+                      className="vtw-icon-btn vtw-icon-btn--red"
+                      onClick={() => {
+                        const next = projects.filter((x) => x.channelId !== p.channelId);
+                        setProjects(next);
+                        saveJSON(KEYS.spyProjects, next);
+                      }}
+                      aria-label="Xóa"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-1 shrink-0">
-                  <button
-                    type="button"
-                    className="px-2 py-1 rounded-md bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] text-[10px] font-bold"
-                    onClick={() => setInput(p.channelId)}
-                  >
-                    SPY lại
-                  </button>
-                  <button
-                    type="button"
-                    className="px-1.5 py-1 rounded-md bg-[#fff1f2] text-[#dc2626] border border-[#fecaca]"
-                    onClick={() => {
-                      const next = projects.filter((x) => x.channelId !== p.channelId);
-                      setProjects(next);
-                      saveJSON(KEYS.spyProjects, next);
-                    }}
-                    aria-label="Xóa"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="vtw-results-empty">Chưa có dự án SPY nào được lưu.</div>
+          )}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, Square, Sparkles, Trash2, ExternalLink, Play, Users, Flame, Eye, Copy, History } from 'lucide-react';
+import { Compass, Square, Sparkles, Trash2, ExternalLink, Play, Users, Flame, Eye, Copy, History, Zap, LineChart } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { COUNTRIES, REGION_PROFILES, NICHE_CATEGORIES } from '../lib/config';
 import { generateContent, extractJson } from '../lib/gemini';
@@ -19,6 +19,10 @@ export default function NicheTab() {
   const [activeNiche, setActiveNiche] = useState(null);
   const [nicheData, setNicheData] = useState(null); // videos + channels + topic suggestions của ngách đang chọn
   const [history, setHistory] = useState(() => loadJSON(KEYS.nicheHistory, []));
+  const [seedKeyword, setSeedKeyword] = useState(() => String(loadJSON(KEYS.lastNicheKeyword, '') || ''));
+  const [targetCount, setTargetCount] = useState(100);
+  const [keywordLimit, setKeywordLimit] = useState(50);
+  const [timeRange, setTimeRange] = useState('30');
   const abort = useAbort();
   const stopRef = useRef(false);
 
@@ -53,6 +57,7 @@ export default function NicheTab() {
         `Khu vực ưu tiên: ${countryName} (${region}).`,
         `Ngôn ngữ ưu tiên: ${profile.language} (${profile.note}).`,
         cat ? `Nhóm chủ đề bắt buộc: ${cat.label}. Seed gợi ý: ${cat.seeds.join(', ')}.` : `Seed gợi ý: ${profile.seed}.`,
+        seedKeyword.trim() ? `Người dùng đang quan tâm tới: "${seedKeyword.trim()}". Ưu tiên các ngách xoay quanh chủ đề này.` : '',
         '',
         'Hãy đề xuất 6 ngách YouTube đang có tiềm năng cho khu vực trên. Mỗi ngách gồm:',
         '- keyword: 1 từ khóa tìm kiếm YouTube chính (viết bằng ngôn ngữ ưu tiên, tự nhiên)',
@@ -125,9 +130,9 @@ export default function NicheTab() {
       const search = await searchVideos({
         q: niche.keyword,
         regionCode: region,
-        publishedAfter: new Date(Date.now() - 90 * 864e5).toISOString(),
+        publishedAfter: new Date(Date.now() - Number(timeRange) * 864e5).toISOString(),
         order: 'viewCount',
-        maxResults: 24,
+        maxResults: Math.min(50, Math.max(10, targetCount)),
         keys: ytKeys,
         signal
       });
@@ -207,119 +212,231 @@ export default function NicheTab() {
     abort.cancel();
   };
 
+  const analyzeNow = () => {
+    if (loading) return;
+    if (activeNiche) {
+      scanNiche(activeNiche);
+      return;
+    }
+    if (niches.length) {
+      scanNiche(niches[0]);
+      return;
+    }
+    generateNiches();
+  };
+
+  const resetFilters = () => {
+    setSeedKeyword('');
+    setCategory(null);
+    setTargetCount(100);
+    setKeywordLimit(50);
+    setTimeRange('90');
+    setNiches([]);
+    setNicheData(null);
+    setActiveNiche(null);
+    setStatus('');
+    setProgress(0);
+  };
+
   return (
     <div className="vtw-niche-layout">
-      {/* ---- Sidebar: nhóm ngách ---- */}
+      {/* ---- Sidebar: bộ lọc & công cụ ---- */}
       <aside className="vtw-niche-sidebar">
-        <div className="text-[11px] font-black uppercase text-[#294463] px-1">Nhóm ngách</div>
-        <button
-          type="button"
-          className={`tk-niche-cat-btn w-full justify-start ${!category ? 'is-active' : ''}`}
-          onClick={() => setCategory(null)}
-        >
-          🌍 Tất cả / AI tự chọn
-        </button>
-        {NICHE_CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            className={`tk-niche-cat-btn w-full justify-start ${category === cat.id ? 'is-active' : ''}`}
-            onClick={() => setCategory(cat.id)}
-            title={cat.seeds.join(', ')}
-          >
-            {cat.label}
+        <div className="vtw-niche-brand">
+          <Zap size={18} /> NICHE RESEARCH
+        </div>
+
+        <div className="vtw-niche-block">
+          <div className="vtw-niche-block-head">
+            <span className="vtw-niche-block-label">Từ khóa / Ngách research</span>
+            <button
+              type="button"
+              className="vtw-niche-ai-btn"
+              onClick={generateNiches}
+              disabled={loading}
+              title="AI gợi ý ngách theo khu vực và nhóm chủ đề"
+            >
+              <Sparkles size={10} /> Xem gợi ý ngách
+            </button>
+          </div>
+          <textarea
+            className="vtw-main-input vtw-niche-textarea"
+            rows={2}
+            placeholder="Ví dụ: nấu ăn, chăm sóc thú cưng..."
+            value={seedKeyword}
+            onChange={(e) => setSeedKeyword(e.target.value)}
+          />
+        </div>
+
+        <div className="vtw-niche-two">
+          <label className="vtw-niche-field">
+            <span className="vtw-niche-block-label">Khu vực tìm kiếm</span>
+            <select className="vtw-main-input" value={region} onChange={(e) => setRegion(e.target.value)}>
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="vtw-niche-field">
+            <span className="vtw-niche-block-label">Thời gian đăng</span>
+            <select className="vtw-main-input" value={timeRange} onChange={(e) => setTimeRange(e.target.value)}>
+              <option value="30">30 ngày qua</option>
+              <option value="90">90 ngày qua</option>
+              <option value="365">1 năm qua</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="vtw-niche-block">
+          <div className="vtw-niche-block-head">
+            <span className="vtw-niche-block-label">Mục tiêu kết quả</span>
+            <span className="vtw-niche-block-value">{targetCount} mục</span>
+          </div>
+          <input
+            type="range"
+            min="10"
+            max="100"
+            step="10"
+            className="vtw-niche-range"
+            value={targetCount}
+            onChange={(e) => setTargetCount(Number(e.target.value))}
+          />
+          <div className="vtw-niche-range-legend">
+            <span>10</span>
+            <span>30</span>
+            <span>50</span>
+            <span>100</span>
+          </div>
+        </div>
+
+        <div className="vtw-niche-block">
+          <div className="vtw-niche-block-head">
+            <span className="vtw-niche-block-label">Hiển thị từ khóa</span>
+            <span className="vtw-niche-block-value">{keywordLimit} items</span>
+          </div>
+          <select className="vtw-main-input" value={keywordLimit} onChange={(e) => setKeywordLimit(Number(e.target.value))}>
+            <option value={50}>50 từ khóa</option>
+            <option value={100}>100 từ khóa</option>
+          </select>
+        </div>
+
+        {loading ? (
+          <button type="button" className="vtw-niche-stop-btn" onClick={stop}>
+            <Square size={14} /> DỪNG PHÂN TÍCH
           </button>
-        ))}
+        ) : (
+          <button type="button" className="vtw-niche-scan-btn" onClick={analyzeNow}>
+            <Zap size={15} /> PHÂN TÍCH NGAY
+          </button>
+        )}
+
+        <div className="vtw-niche-block">
+          <div className="vtw-niche-block-label">Công cụ phân tích</div>
+          <div className="vtw-niche-cat-list">
+            <button type="button" className="vtw-niche-cat-btn is-active">
+              <LineChart size={13} /> Video xu hướng
+            </button>
+            <button type="button" className="vtw-niche-cat-btn">
+              <Users size={13} /> Kênh/ngách xu hướng
+            </button>
+          </div>
+        </div>
+
+        <div className="vtw-niche-block">
+          <div className="vtw-niche-block-label">Nhóm ngách</div>
+          <div className="vtw-niche-cat-list">
+            <button
+              type="button"
+              className={`vtw-niche-cat-btn ${!category ? 'is-active' : ''}`}
+              onClick={() => setCategory(null)}
+            >
+              Tất cả / AI tự chọn
+            </button>
+            {NICHE_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                className={`vtw-niche-cat-btn ${category === cat.id ? 'is-active' : ''}`}
+                onClick={() => setCategory(cat.id)}
+                title={cat.seeds.join(', ')}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </aside>
 
       {/* ---- Content ---- */}
       <div className="vtw-niche-content">
         <div className="tk-niche-filters">
           <div className="tk-niche-scroll">
-            <div className="tk-niche-toolbar">
-              <span className="tk-niche-label font-bold text-[12px]">Khu vực:</span>
-              <select
-                className="vtw-main-input h-7"
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-              >
-                {COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name} ({c.code})
-                  </option>
-                ))}
-              </select>
-              <span className="text-[10px] text-[#94a3b8] hidden md:inline">
-                Ngôn ngữ AI: {profile.language}
-              </span>
-            </div>
-            <div className="tk-niche-scan" style={{ marginLeft: 'auto' }}>
-              {loading ? (
-                <button type="button" className="vtw-stop-btn !py-1.5 !px-4" onClick={stop}>
-                  <Square size={12} className="inline mr-1" /> DỪNG
-                </button>
-              ) : (
-                <button type="button" className="vtw-scan-btn !py-1.5 !px-5" onClick={generateNiches}>
-                  <Sparkles size={13} className="inline mr-1" /> SINH NGÁCH (AI)
-                </button>
-              )}
-            </div>
+            <span className="tk-niche-chip">Lượt xem</span>
+            <span className="tk-niche-chip">Người đăng ký ≤ 250.000</span>
+            <span className="tk-niche-chip">Loại nội dung</span>
+            <span className="tk-niche-chip">Quốc gia kênh</span>
+            <span className="tk-niche-chip">Lọc thêm</span>
+            <span className="tk-niche-chip">Sắp xếp</span>
+            <button type="button" className="tk-niche-chip tk-niche-chip--red" onClick={resetFilters}>
+              Xóa bỏ lọc
+            </button>
+            <button type="button" className="tk-niche-scan-chip" onClick={analyzeNow} disabled={loading}>
+              Quét
+            </button>
           </div>
         </div>
 
-        {(loading || progress > 0) && status && (
-          <div className="px-1 mb-2">
-            <div className="vtw-progress">
-              <div className="vtw-progress-bar" style={{ width: progress + '%' }} />
+        <div className="vtw-niche-body">
+          {(loading || progress > 0) && status && (
+            <div className="vtw-niche-progress">
+              <div className="vtw-progress">
+                <div className="vtw-progress-bar" style={{ width: progress + '%' }} />
+              </div>
+              <div className="vtw-progress-text">
+                <span>{status}</span>
+                <span className="vtw-progress-key">Ngôn ngữ AI: {profile.language}</span>
+              </div>
             </div>
-            <div className="text-[10px] text-[#555] mt-1">{status}</div>
-          </div>
-        )}
+          )}
 
-        {/* ---- Ngách AI đề xuất ---- */}
-        {!!niches.length && (
-          <div className="vtw-results-box mb-3">
-            <div className="vtw-results-header" style={{ background: '#16a34a' }}>
-              <div className="vtw-results-title">NGÁCH AI ĐỀ XUẤT — {countryName}</div>
-              <div className="text-[10px] opacity-90">{profile.note}</div>
-            </div>
-            <div className="p-3 grid gap-2">
-              {niches.map((n) => (
-                <div
-                  key={n.id}
-                  className={`border rounded-xl p-3 transition-all ${
-                    activeNiche && activeNiche.id === n.id
-                      ? 'border-[#16a34a] bg-[#f0fdf4] shadow-sm'
-                      : 'border-[#e2e8f0] bg-white hover:border-[#86efac]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-black text-[13px] text-[#166534] flex items-center gap-2">
+          {/* ---- Ngách AI đề xuất ---- */}
+          {!!niches.length && (
+            <div className="vtw-results-box">
+              <div className="vtw-results-header">
+                <div className="vtw-results-heading">
+                  <div className="vtw-results-title">NGÁCH AI ĐỀ XUẤT — {countryName}</div>
+                  <span className="vtw-results-count">{niches.length}</span>
+                  <span className="vtw-results-note">{profile.note}</span>
+                </div>
+              </div>
+              <div className="vtw-niche-suggestions">
+                {niches.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`vtw-niche-suggestion${activeNiche && activeNiche.id === n.id ? ' is-active' : ''}`}
+                  >
+                    <div className="vtw-niche-suggestion-main">
+                      <div className="vtw-niche-suggestion-title">
                         <Compass size={13} /> {n.title}
                       </div>
-                      <div className="text-[11px] text-[#475569] mt-1 leading-relaxed">{n.reason}</div>
+                      <div className="vtw-niche-suggestion-reason">{n.reason}</div>
                       {!!n.suggestedKeywords.length && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
+                        <div className="vtw-tag-list">
                           {n.suggestedKeywords.map((k, i) => (
-                            <span key={i} className="vtw-badge bg-[#f0fdf4] text-[#15803d] border border-[#bbf7d0]">
-                              {k}
-                            </span>
+                            <span key={i} className="vtw-tag vtw-tag--green">{k}</span>
                           ))}
                         </div>
                       )}
                     </div>
-                    <div className="flex flex-col gap-1 shrink-0">
-                      <button
-                        type="button"
-                        className="px-3 py-1.5 rounded-lg bg-[#16a34a] text-white font-bold text-[11px] hover:brightness-110 flex items-center gap-1"
-                        onClick={() => scanNiche(n)}
-                      >
+                    <div className="vtw-niche-suggestion-actions">
+                      <button type="button" className="vtw-mini-btn vtw-mini-btn--green" onClick={() => scanNiche(n)}>
                         <Play size={11} /> Quét ngách
                       </button>
                       <button
                         type="button"
-                        className="px-2 py-1 rounded-lg bg-[#f1f5f9] text-[#475569] border border-[#e2e8f0] text-[10px] font-bold flex items-center gap-1"
+                        className="vtw-mini-btn vtw-mini-btn--gray"
                         title="Copy từ khóa chính"
                         onClick={() => {
                           navigator.clipboard
@@ -332,212 +449,228 @@ export default function NicheTab() {
                       </button>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ---- Dữ liệu ngách đang chọn ---- */}
-        {nicheData && activeNiche && (
-          <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
-              <SummaryCard label="Video Đang Trending" value={nicheData.summary.trendVideos} icon={<Flame size={13} />} color="#f1c40f" />
-              <SummaryCard label="Đối Thủ Cùng Ngách" value={nicheData.summary.uniqueChannels} icon={<Users size={13} />} color="#9b59b6" />
-              <SummaryCard
-                label="Tổng View Ngách (Item)"
-                value={(nicheData.summary.totalViews / 1e6).toFixed(1) + 'M'}
-                icon={<Eye size={13} />}
-                color="#e74c3c"
-              />
-              <SummaryCard
-                label="View TB / Video"
-                value={formatCompact(
-                  nicheData.videos.length
-                    ? nicheData.summary.totalViews / nicheData.videos.length
-                    : 0
-                )}
-                icon={<Eye size={13} />}
-                color="#3498db"
-              />
-            </div>
-
-            {!!nicheData.videos.length && (
-              <div className="vtw-results-box mb-3">
-                <div className="vtw-results-header">
-                  <div className="vtw-results-title">VIDEO NGÁCH "{activeNiche.title.toUpperCase()}" ({nicheData.videos.length})</div>
-                  <button
-                    type="button"
-                    className="vtw-scan-limit-button"
-                    onClick={() => {
-                      const lines = nicheData.videos.map((v) => [v.title, v.channelTitle, formatNumber(v.views), formatDate(v.publishedAt), v.vph, 'https://www.youtube.com/watch?v=' + v.videoId]);
-                      downloadText(
-                        'ngach-video.csv',
-                        '\uFEFF' + ['Tiêu đề,Kênh,Views,Ngày đăng,VPH,URL'].concat(lines.map((l) => l.map((x) => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(','))).join('\n'),
-                        'text/csv;charset=utf-8'
-                      );
-                      toast('Đã xuất video ngách ra CSV.', 'success');
-                    }}
-                  >
-                    <ExternalLink size={11} /> Xuất CSV
-                  </button>
-                </div>
-                <div className="p-3">
-                  <div className="tk-niche-video-grid">
-                    {nicheData.videos.map((v) => (
-                      <div key={v.videoId} className="tk-niche-video-card">
-                        <button
-                          type="button"
-                          className="tk-niche-video-thumb"
-                          onClick={() => openVideoPreview(v.videoId, v.title)}
-                          title={v.title}
-                        >
-                          {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
-                          <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded font-bold">
-                            {formatCompact(v.views)} views
-                          </span>
-                        </button>
-                        <div className="p-2 min-w-0">
-                          <div className="text-[11px] font-bold text-[#1e293b] leading-snug line-clamp-2" title={v.title}>
-                            {v.title}
-                          </div>
-                          <div className="text-[9px] text-[#94a3b8] mt-1 truncate">{v.channelTitle}</div>
-                          <div className="flex items-center justify-between mt-1">
-                            <span className="text-[9px] text-[#64748b]">{formatDate(v.publishedAt)}</span>
-                            <span
-                              className="text-[9px] font-black"
-                              style={{ color: v.vph >= 1000 ? '#16a34a' : '#94a3b8' }}
-                            >
-                              VPH {formatNumber(v.vph)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            {!!nicheData.channels.length && (
-              <div className="vtw-results-box mb-3">
-                <div className="vtw-results-header" style={{ background: '#6d256d' }}>
-                  <div className="vtw-results-title">KÊNH ĐỐI THỦ CÙNG NGÁCH ({nicheData.channels.length})</div>
-                </div>
-                <div className="p-3">
-                  <div className="tk-niche-channel-grid">
-                    {nicheData.channels.map((ch) => (
-                      <div key={ch.id} className="tk-niche-channel-card">
-                        {ch.thumbnail ? (
-                          <img src={ch.thumbnail} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" referrerPolicy="no-referrer" loading="lazy" />
-                        ) : null}
-                        <div className="min-w-0 flex-1">
-                          <a
-                            href={`https://youtube.com/channel/${ch.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[12px] font-bold text-[#2563eb] hover:underline truncate block"
-                            title={ch.title}
-                          >
-                            {ch.title}
-                          </a>
-                          <div className="text-[10px] text-[#64748b] mt-0.5">
-                            {formatCompact(ch.subs)} sub · {formatCompact(ch.views)} view · {formatNumber(ch.videos)}{' '}
-                            video
-                          </div>
+          {/* ---- Dữ liệu ngách đang chọn ---- */}
+          {nicheData && activeNiche && (
+            <>
+              <div className="vtw-stat-grid vtw-stat-grid--4">
+                <SummaryCard label="Video Đang Trending" value={nicheData.summary.trendVideos} icon={<Flame size={13} />} color="#f1c40f" />
+                <SummaryCard label="Đối Thủ Cùng Ngách" value={nicheData.summary.uniqueChannels} icon={<Users size={13} />} color="#9b59b6" />
+                <SummaryCard
+                  label="Tổng View Ngách (Item)"
+                  value={(nicheData.summary.totalViews / 1e6).toFixed(1) + 'M'}
+                  icon={<Eye size={13} />}
+                  color="#e74c3c"
+                />
+                <SummaryCard
+                  label="View TB / Video"
+                  value={formatCompact(
+                    nicheData.videos.length
+                      ? nicheData.summary.totalViews / nicheData.videos.length
+                      : 0
+                  )}
+                  icon={<Eye size={13} />}
+                  color="#3498db"
+                />
+              </div>
+
+              {!!nicheData.videos.length && (
+                <div className="vtw-results-box">
+                  <div className="vtw-results-header">
+                    <div className="vtw-results-heading">
+                      <div className="vtw-results-title">VIDEO NGÁCH "{activeNiche.title.toUpperCase()}"</div>
+                      <span className="vtw-results-count">{nicheData.videos.length}</span>
+                    </div>
+                    <div className="vtw-results-actions">
+                      <button
+                        type="button"
+                        className="vtw-action-btn vtw-action-btn--green"
+                        onClick={() => {
+                          const lines = nicheData.videos.map((v) => [v.title, v.channelTitle, formatNumber(v.views), formatDate(v.publishedAt), v.vph, 'https://www.youtube.com/watch?v=' + v.videoId]);
+                          downloadText(
+                            'ngach-video.csv',
+                            '\uFEFF' + ['Tiêu đề,Kênh,Views,Ngày đăng,VPH,URL'].concat(lines.map((l) => l.map((x) => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(','))).join('\n'),
+                            'text/csv;charset=utf-8'
+                          );
+                          toast('Đã xuất video ngách ra CSV.', 'success');
+                        }}
+                      >
+                        <ExternalLink size={11} /> XUẤT CSV
+                      </button>
+                    </div>
+                  </div>
+                  <div className="vtw-niche-video-pad">
+                    <div className="tk-niche-video-grid">
+                      {nicheData.videos.map((v) => (
+                        <div key={v.videoId} className="tk-niche-video-card">
                           <button
                             type="button"
-                            className="mt-1.5 text-[9px] font-bold text-[#7c3aed] hover:underline"
+                            className="tk-niche-video-thumb"
+                            onClick={() => openVideoPreview(v.videoId, v.title)}
+                            title={v.title}
+                          >
+                            {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
+                            <span className="tk-niche-video-views">{formatCompact(v.views)} views</span>
+                          </button>
+                          <div className="tk-niche-video-body">
+                            <div className="tk-niche-video-title" title={v.title}>
+                              {v.title}
+                            </div>
+                            <div className="tk-niche-video-channel">{v.channelTitle}</div>
+                            <div className="tk-niche-video-foot">
+                              <span>{formatDate(v.publishedAt)}</span>
+                              <span
+                                className="tk-niche-video-vph"
+                                style={{ color: v.vph >= 1000 ? '#16a34a' : '#94a3b8' }}
+                              >
+                                VPH {formatNumber(v.vph)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!!nicheData.channels.length && (
+                <div className="vtw-results-box">
+                  <div className="vtw-results-header">
+                    <div className="vtw-results-heading">
+                      <div className="vtw-results-title">KÊNH ĐỐI THỦ CÙNG NGÁCH</div>
+                      <span className="vtw-results-count">{nicheData.channels.length}</span>
+                    </div>
+                  </div>
+                  <div className="vtw-niche-video-pad">
+                    <div className="tk-niche-channel-grid">
+                      {nicheData.channels.map((ch) => (
+                        <div key={ch.id} className="tk-niche-channel-card">
+                          {ch.thumbnail ? (
+                            <img src={ch.thumbnail} alt="" className="vtw-channel-avatar" referrerPolicy="no-referrer" loading="lazy" />
+                          ) : null}
+                          <div className="vtw-spy-profile-main">
+                            <a
+                              href={`https://youtube.com/channel/${ch.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="vtw-channel-link"
+                              title={ch.title}
+                            >
+                              {ch.title}
+                            </a>
+                            <div className="vtw-subtext">
+                              {formatCompact(ch.subs)} sub · {formatCompact(ch.views)} view · {formatNumber(ch.videos)} video
+                            </div>
+                            <button
+                              type="button"
+                              className="vtw-niche-link-btn"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent('tk-open-spy', { detail: { channelId: ch.id, name: ch.title } })
+                                );
+                                toast(`Đã chuyển "${ch.title}" sang tab SPY.`, 'info');
+                              }}
+                            >
+                              → Phân tích SPY kênh này
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!!nicheData.topicSuggestions.length && (
+                <div className="vtw-results-box">
+                  <div className="vtw-results-header">
+                    <div className="vtw-results-heading">
+                      <div className="vtw-results-title">GỢI Ý CHỦ ĐỀ TỪ VIDEO TOP VIEW</div>
+                      <span className="vtw-results-note">Nguồn: tiêu đề video thật cùng ngách.</span>
+                    </div>
+                  </div>
+                  <div className="vtw-niche-video-pad">
+                    <div className="tk-nts-note">
+                      Ngách lấy ưu tiên từ kênh khác cùng chủ đề. Nguồn: {activeNiche.keyword}
+                    </div>
+                    <div className="vtw-topic-list">
+                      {nicheData.topicSuggestions.map((t, i) => (
+                        <div key={i} className="vtw-topic-row">
+                          <span className="vtw-topic-text" title={t}>{t}</span>
+                          <button
+                            type="button"
+                            className="vtw-mini-btn vtw-mini-btn--orange"
+                            title="Copy từ khóa"
                             onClick={() => {
-                              window.dispatchEvent(
-                                new CustomEvent('tk-open-spy', { detail: { channelId: ch.id, name: ch.title } })
-                              );
-                              toast(`Đã chuyển "${ch.title}" sang tab SPY.`, 'info');
+                              navigator.clipboard
+                                .writeText(t)
+                                .then(() => toast('Đã copy: ' + t, 'success'))
+                                .catch(() => toast('Không copy được.', 'error'));
                             }}
                           >
-                            → Phân tích SPY kênh này
+                            <Copy size={10} /> Copy
                           </button>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {!!nicheData.topicSuggestions.length && (
-              <div className="vtw-results-box">
-                <div className="vtw-results-header" style={{ background: '#704416' }}>
-                  <div className="vtw-results-title">GỢI Ý CHỦ ĐỀ TỪ VIDEO TOP VIEW</div>
-                  <div className="text-[10px] opacity-90">Nguồn: tiêu đề video thật cùng ngách.</div>
-                </div>
-                <div className="p-3">
-                  <div className="tk-nts-note text-[10px] text-[#64748b] mb-2">
-                    Ngách lấy ưu tiên từ kênh khác cùng chủ đề. Nguồn: {activeNiche.keyword}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    {nicheData.topicSuggestions.map((t, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center justify-between gap-2 border border-[#e2e8f0] rounded-lg px-3 py-2 bg-white hover:border-[#fdba74]"
-                      >
-                        <span className="text-[11px] font-bold text-[#431407] min-w-0 truncate">{t}</span>
-                        <button
-                          type="button"
-                          className="shrink-0 px-2 py-1 rounded-md bg-[#fff7ed] text-[#c2410c] border border-[#fed7aa] text-[10px] font-bold flex items-center gap-1"
-                          title="Copy từ khóa"
-                          onClick={() => {
-                            navigator.clipboard
-                              .writeText(t)
-                              .then(() => toast('Đã copy: ' + t, 'success'))
-                              .catch(() => toast('Không copy được.', 'error'));
-                          }}
-                        >
-                          <Copy size={10} /> Copy
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ---- Lịch sử nghiên cứu ---- */}
-        {!!history.length && (
-          <div className="vtw-results-box mt-3">
-            <div className="vtw-results-header" style={{ background: '#183b59' }}>
-              <div className="vtw-results-title flex items-center gap-1.5">
-                <History size={12} /> LỊCH SỬ NGHIÊN CỨU GẦN ĐÂY
-              </div>
-              <button
-                type="button"
-                className="vtw-scan-limit-button"
-                onClick={() => {
-                  setHistory([]);
-                  saveJSON(KEYS.nicheHistory, []);
-                }}
-              >
-                <Trash2 size={11} /> Xóa lịch sử
-              </button>
-            </div>
-            <div className="p-3 flex flex-col gap-1.5">
-              {history.map((h, i) => (
-                <div key={i} className="flex items-center justify-between gap-2 border border-[#e2e8f0] rounded-lg px-3 py-2 bg-white">
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-[#1e293b]">
-                      {h.region} {h.category ? '· ' + h.category : ''} · {h.count} ngách
-                    </div>
-                    <div className="text-[9px] text-[#94a3b8] truncate max-w-[480px]">
-                      {new Date(h.at).toLocaleString('vi-VN')} — {(h.niches || []).map((n) => n.title).join(', ')}
+                      ))}
                     </div>
                   </div>
                 </div>
-              ))}
+              )}
+            </>
+          )}
+
+          {!niches.length && !nicheData && !loading && (
+            <div className="vtw-niche-empty">
+              <h3>Sẵn sàng phân tích ngách</h3>
+              <p>Nhập từ khóa hoặc ngách bạn đang quan tâm vào sidebar để bắt đầu khai thác dữ liệu từ YouTube API.</p>
             </div>
-          </div>
-        )}
+          )}
+
+          {/* ---- Lịch sử nghiên cứu ---- */}
+          {!!history.length && (
+            <div className="vtw-results-box">
+              <div className="vtw-results-header">
+                <div className="vtw-results-heading">
+                  <div className="vtw-results-title">
+                    <History size={12} /> LỊCH SỬ NGHIÊN CỨU GẦN ĐÂY
+                  </div>
+                  <span className="vtw-results-count">{history.length}</span>
+                </div>
+                <div className="vtw-results-actions">
+                  <button
+                    type="button"
+                    className="vtw-action-btn vtw-action-btn--red"
+                    onClick={() => {
+                      setHistory([]);
+                      saveJSON(KEYS.nicheHistory, []);
+                    }}
+                  >
+                    <Trash2 size={11} /> XÓA LỊCH SỬ
+                  </button>
+                </div>
+              </div>
+              <div className="vtw-niche-history">
+                {history.map((h, i) => (
+                  <div key={i} className="vtw-niche-history-row">
+                    <div className="vtw-niche-history-main">
+                      <div className="vtw-niche-history-title">
+                        {h.region} {h.category ? '· ' + h.category : ''} · {h.count} ngách
+                      </div>
+                      <div className="vtw-subtext">
+                        {new Date(h.at).toLocaleString('vi-VN')} — {(h.niches || []).map((n) => n.title).join(', ')}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

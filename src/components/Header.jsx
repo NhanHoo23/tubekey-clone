@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayCircle, LifeBuoy, KeyRound } from 'lucide-react';
+import { PlayCircle, LifeBuoy, KeyRound, RefreshCw } from 'lucide-react';
 import { useAppState } from '../AppState';
 import { APP_CONFIG } from '../lib/config';
 import { INTERNAL_MODE } from '../lib/builtin-keys';
@@ -19,46 +19,43 @@ export default function Header() {
     window.open(`mailto:${APP_CONFIG.supportEmail}?subject=[${APP_CONFIG.brand}] Hỗ trợ sử dụng`, '_self');
   };
 
+  const refresh = () => {
+    window.location.reload();
+  };
+
   return (
-    <div className="vtw-app-header bg-white border-b border-[#ccc] px-3 py-1.5 shadow-sm">
-      <div className="flex items-center justify-between gap-3 max-w-[1280px] mx-auto">
+    <div className="vtw-app-header">
+      <div className="vtw-app-header-row">
         <h1 className="vtw-app-title">
           <span className="vtw-logo" aria-hidden="true">TK</span>
           <span className="vtw-app-title-text">{APP_CONFIG.toolNameUpper}</span>
         </h1>
-        <div className="vtw-header-actions flex items-center gap-2 min-w-0 flex-1 justify-end">
-          <button
-            type="button"
-            onClick={openGuide}
-            className="px-4 py-2 rounded-xl bg-orange-50 text-orange-600 border border-orange-200 hover:bg-orange-100 flex items-center gap-2 transition-all active:scale-95 shadow-sm font-black uppercase text-[10px] shrink-0"
-            title="Video hướng dẫn"
-          >
+        <div className="vtw-header-actions">
+          <button type="button" onClick={openGuide} className="vtw-hbtn vtw-hbtn--guide" title="Video hướng dẫn">
             <PlayCircle size={15} />
-            <span className="vtw-guide-label-full">Video hướng dẫn</span>
-            <span className="vtw-guide-label-mobile">Video</span>
+            <span className="vtw-hbtn-label-full">Video hướng dẫn</span>
+            <span className="vtw-hbtn-label-short">Video</span>
           </button>
-          <button
-            type="button"
-            onClick={openSupport}
-            className="px-4 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 flex items-center gap-2 transition-all active:scale-95 shadow-sm font-black uppercase text-[10px] shrink-0"
-            title="Hỗ trợ"
-          >
+          <button type="button" onClick={openSupport} className="vtw-hbtn vtw-hbtn--support" title="Hỗ trợ">
             <LifeBuoy size={15} />
-            <span className="vtw-support-label-full">Hỗ trợ</span>
-            <span className="vtw-support-label-mobile">Hỗ trợ</span>
+            <span>Hỗ trợ</span>
           </button>
           {!INTERNAL_MODE && (
             <button
               type="button"
               onClick={() => setApiModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 flex items-center gap-2 transition-all active:scale-95 shadow-sm font-black uppercase text-[10px] shrink-0"
+              className="vtw-hbtn vtw-hbtn--api"
               title="Cài đặt API"
             >
               <KeyRound size={15} />
-              <span className="vtw-support-label-full">Cài đặt API</span>
-              <span className="vtw-support-label-mobile">API</span>
+              <span className="vtw-hbtn-label-full">Cài đặt API</span>
+              <span className="vtw-hbtn-label-short">API</span>
             </button>
           )}
+          <button type="button" onClick={refresh} className="vtw-hbtn vtw-hbtn--refresh" title="Làm mới">
+            <RefreshCw size={14} />
+            <span>Làm mới</span>
+          </button>
         </div>
       </div>
     </div>

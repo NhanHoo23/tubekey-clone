@@ -2,6 +2,8 @@
 // của sequential-keys.js bản gốc: thứ tự cố định, không random; quota theo ngày
 // giờ Pacific; cooldown 60s khi đã thử hết một vòng; persist localStorage.
 
+import { addQuota } from './quota';
+
 const SLOT_PREFIX = 'tk_clone_sequential_v1_';
 const COOLDOWN_MS = 60000;
 const memory = Object.create(null);
@@ -245,6 +247,8 @@ export async function fetchYoutube(url, init, keysInput, options = {}) {
         const data = await response.clone().json().catch(() => ({}));
         throw apiError(data, response.status);
       }
+      // search tốn 100 unit, các endpoint còn lại 1 unit.
+      addQuota(target.pathname.endsWith('/search') ? 100 : 1);
       return response;
     },
     options

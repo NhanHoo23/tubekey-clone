@@ -1,5 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Square, Download, Sparkles, Target, ExternalLink, Crosshair, LineChart, Trash2, ChevronDown } from 'lucide-react';
+import {
+  Search,
+  Square,
+  Download,
+  Sparkles,
+  Target,
+  ExternalLink,
+  Crosshair,
+  LineChart,
+  Trash2,
+  ChevronDown,
+  Settings,
+  History,
+  Play,
+  KeyRound,
+  Youtube,
+  CircleMinus
+} from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { COUNTRIES, PUBLISHED_OPTIONS } from '../lib/config';
 import { searchVideos, getChannels, getVideos, publishedAfterFor } from '../lib/youtube';
@@ -12,7 +29,7 @@ import { INTERNAL_MODE } from '../lib/builtin-keys';
 const DEFAULT_FILTERS = {
   keyword: '',
   regions: ['VN'],
-  publishedAfter: 'any',
+  publishedAfter: 'month',
   minSub: 0,
   maxSub: 100000,
   minVideo: 1,
@@ -336,17 +353,84 @@ export default function HunterTab() {
 
   const peek = peekKey('youtube', ytKeys);
 
+  const openApiSettings = () => {
+    if (INTERNAL_MODE) {
+      toast('Key API đã được cấu hình sẵn trong bản nội bộ.', 'info');
+      return;
+    }
+    setApiModalOpen(true);
+  };
+
+  const exportTXT = () => {
+    if (!results.length) return;
+    const text = results
+      .map(
+        (r, i) =>
+          `${i + 1}. ${r.name}\n   ID: ${r.id}\n   Từ khóa: ${r.keyword || '—'}\n   Sub: ${formatNumber(
+            r.subs
+          )} · Views: ${formatNumber(r.views)} · Videos: ${formatNumber(r.videos)}\n   Quốc gia: ${
+            r.country || '—'
+          } · Ngày tạo: ${formatDate(r.publishedAt)}\n   URL: ${r.url}`
+      )
+      .join('\n\n');
+    downloadText('ket-qua-tim-kenh.txt', text);
+    toast('Đã tải file TXT.', 'success');
+  };
+
+  const followAll = () => {
+    if (!results.length) return;
+    results.forEach((r) => {
+      window.dispatchEvent(
+        new CustomEvent('tk-add-tracking', {
+          detail: {
+            id: r.id,
+            name: r.name,
+            url: r.url,
+            icon: r.thumbnail,
+            country: r.country,
+            publishedAt: r.publishedAt,
+            age: r.age,
+            subs: r.subs,
+            views: r.views
+          }
+        })
+      );
+    });
+    toast(`Đã thêm ${results.length} kênh vào Theo dõi đối thủ.`, 'success');
+  };
+
+  const clearAll = () => {
+    if (!results.length) return;
+    setResults([]);
+    setKeywordRows([]);
+    setStatus('');
+    setProgress(0);
+    toast('Đã xóa tất cả kết quả.', 'info');
+  };
+
+  const incomeOf = (r) => {
+    const days = Math.max(1, Number(r.age) || 1);
+    const monthlyViews = ((Number(r.views) || 0) / days) * 30;
+    return (monthlyViews / 1000) * 1.5;
+  };
+
+  const nicheScoreOf = (r) => {
+    const engagement = r.subs ? (Number(r.avgViews) || 0) / Number(r.subs) : 0;
+    const reach = Math.log10(Math.max(1, Number(r.avgViews) || 0)) / 6;
+    return Math.max(0, Math.min(100, Math.round(engagement * 55 + reach * 45)));
+  };
+
   return (
     <div>
       {/* ---- Filter panel ---- */}
-      <div className="vtw-filter-grid grid grid-cols-12 gap-4 bg-[#e8e8e8] border border-[#bbb] rounded shadow-sm p-4">
-        <div className="vtw-filter-fields col-span-12 lg:col-span-9 grid grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <div className="vtw-field-row vtw-row-keyword flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Từ khóa:</label>
+      <div className="vtw-filter-grid">
+        <div className="vtw-filter-fields">
+          <div>
+            <div className="vtw-field-row vtw-row-keyword">
+              <label>Từ khóa:</label>
               <input
                 type="text"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2 outline-none focus:border-blue-500 shadow-sm"
+                className="vtw-main-input"
                 value={filters.keyword}
                 onChange={(e) => set({ keyword: e.target.value })}
                 onKeyDown={(e) => {
@@ -358,16 +442,16 @@ export default function HunterTab() {
                 placeholder="Ví dụ: công cụ AI, ChatGPT, tạo video bằng AI"
               />
             </div>
-            <div className="vtw-field-row vtw-row-region flex items-center gap-2 relative">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Khu vực:</label>
-              <div className="w-2/3 relative">
+            <div className="vtw-field-row vtw-row-region relative">
+              <label>Khu vực:</label>
+              <div className="relative">
                 <button
                   type="button"
                   onClick={() => setRegionOpen((v) => !v)}
-                  className="vtw-main-input w-full border border-[#999] bg-white h-7 px-2 text-left truncate flex justify-between items-center text-[10px]"
+                  className="vtw-main-input vtw-region-button"
                 >
                   <span className="truncate">{regionLabel}</span>
-                  <span className="text-[8px]">▼</span>
+                  <span className="vtw-region-caret">▼</span>
                 </button>
                 {regionOpen && (
                   <div className="vtw-region-dropdown">
@@ -378,7 +462,7 @@ export default function HunterTab() {
                       <input type="checkbox" checked={filters.regions.includes('ALL')} readOnly /> Tất cả khu vực (Toàn
                       cầu)
                     </div>
-                    <div className="border-t border-[#eee]" />
+                    <div className="vtw-region-sep" />
                     {COUNTRIES.map((c) => (
                       <div
                         key={c.code}
@@ -392,10 +476,10 @@ export default function HunterTab() {
                 )}
               </div>
             </div>
-            <div className="vtw-field-row vtw-row-published flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Đăng trong:</label>
+            <div className="vtw-field-row vtw-row-published">
+              <label>Đăng trong:</label>
               <select
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-1 outline-none font-medium"
+                className="vtw-main-input"
                 value={filters.publishedAfter}
                 onChange={(e) => set({ publishedAfter: e.target.value })}
               >
@@ -408,62 +492,62 @@ export default function HunterTab() {
             </div>
           </div>
 
-          <div className="space-y-2 border-l border-[#ccc] pl-4">
-            <div className="vtw-field-row vtw-row-minsub flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Đăng ký tối thiểu:</label>
+          <div>
+            <div className="vtw-field-row vtw-row-minsub">
+              <label>Đăng ký tối thiểu:</label>
               <input
                 type="number"
                 inputMode="numeric"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.minSub}
                 onChange={(e) => set({ minSub: Number(e.target.value) || 0 })}
               />
             </div>
-            <div className="vtw-field-row vtw-row-maxsub flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Đăng ký tối đa:</label>
+            <div className="vtw-field-row vtw-row-maxsub">
+              <label>Đăng ký tối đa:</label>
               <input
                 type="number"
                 inputMode="numeric"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.maxSub}
                 onChange={(e) => set({ maxSub: Number(e.target.value) || 0 })}
               />
             </div>
-            <div className="vtw-field-row vtw-row-maxvideos flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Số lượng quét:</label>
+            <div className="vtw-field-row vtw-row-maxvideos">
+              <label>Số lượng quét:</label>
               <input
                 type="number"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.maxVideos}
                 onChange={(e) => set({ maxVideos: Number(e.target.value) || 0 })}
               />
             </div>
           </div>
 
-          <div className="space-y-2 border-l border-[#ccc] pl-4">
-            <div className="vtw-field-row vtw-row-minvideo flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Video tối thiểu:</label>
+          <div>
+            <div className="vtw-field-row vtw-row-minvideo">
+              <label>Video tối thiểu:</label>
               <input
                 type="number"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.minVideo}
                 onChange={(e) => set({ minVideo: Number(e.target.value) || 0 })}
               />
             </div>
-            <div className="vtw-field-row vtw-row-maxvideo flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Video tối đa:</label>
+            <div className="vtw-field-row vtw-row-maxvideo">
+              <label>Video tối đa:</label>
               <input
                 type="number"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.maxVideo}
                 onChange={(e) => set({ maxVideo: Number(e.target.value) || 0 })}
               />
             </div>
-            <div className="vtw-field-row vtw-row-minviews flex items-center gap-2">
-              <label className="w-1/3 text-right text-[11px] font-bold text-[#2c3e50]">Lượt xem tối thiểu:</label>
+            <div className="vtw-field-row vtw-row-minviews">
+              <label>Lượt xem tối thiểu:</label>
               <input
                 type="number"
-                className="vtw-main-input w-2/3 border border-[#999] bg-white h-7 px-2"
+                className="vtw-main-input"
                 value={filters.minViews}
                 onChange={(e) => set({ minViews: Number(e.target.value) || 0 })}
               />
@@ -471,159 +555,209 @@ export default function HunterTab() {
           </div>
         </div>
 
-        <div className="col-span-12 lg:col-span-3 flex flex-col justify-between gap-2 border-l border-[#ccc] pl-4">
-          <label className="flex items-center gap-2 text-[11px] font-bold text-[#2c3e50] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={filters.autoNiche}
-              onChange={(e) => set({ autoNiche: e.target.checked })}
-            />
-            ☑ Tự động chuyển từ khóa cho đến khi đủ {targetChannels} Kênh
-          </label>
-          <label className="flex items-center gap-2 text-[11px] font-bold text-[#0f766e] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={filters.deepDrillSmallTrend}
-              onChange={(e) => set({ deepDrillSmallTrend: e.target.checked })}
-            />
-            <span className="vtw-deep-full font-black text-[12px] text-[#0f766e]">
-              Deep Drill: Săn kênh nhỏ / Mới Trend
-            </span>
-          </label>
-          <div className="text-[10px] text-[#666] leading-relaxed">
-            Key tiếp theo: {peek.key ? maskKey(peek.key) : '—'} ({peek.index + 1}/{peek.total})
-            {peek.exhausted ? ' — đang chờ cooldown' : ''}
+        {/* ---- API status card ---- */}
+        <div className="vtw-api-wrap">
+          <div className="vtw-api-card">
+            <div className="vtw-api-card-deco" aria-hidden="true">
+              <KeyRound size={58} />
+            </div>
+            <div className="vtw-api-head">
+              <span className="vtw-api-head-title">Hệ thống API</span>
+              <span className="vtw-api-dots" aria-hidden="true">
+                <i className="vtw-api-dot" />
+                <i className="vtw-api-dot" />
+                <i className="vtw-api-dot" />
+              </span>
+            </div>
+            <div className="vtw-api-rows">
+              <div className="vtw-api-row">
+                <span className="vtw-api-row-label is-youtube">
+                  <Youtube size={12} /> YouTube V3:
+                </span>
+                <span className={`vtw-api-row-value${ytKeys.length ? '' : ' is-empty'}`}>
+                  {ytKeys.length ? `Trial ${ytKeys.length} Key` : 'Chưa có key'}
+                </span>
+              </div>
+              <div className="vtw-api-row">
+                <span className="vtw-api-row-label is-ai">
+                  <Sparkles size={12} /> AI:
+                </span>
+                <span className={`vtw-api-row-value${geminiKeys.length ? '' : ' is-empty'}`}>
+                  {geminiKeys.length ? `Trial ${geminiKeys.length} Key` : 'Chưa có key'}
+                </span>
+              </div>
+            </div>
+            <div className="vtw-api-actions">
+              <button type="button" className="vtw-api-btn vtw-api-btn--primary" onClick={openApiSettings}>
+                <Settings size={12} /> Cài đặt
+              </button>
+              <button
+                type="button"
+                className="vtw-api-btn vtw-api-btn--ghost"
+                onClick={() => toast('Chưa có lịch sử API trong phiên này.', 'info')}
+              >
+                <History size={12} /> Lịch sử
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* ---- Action bar ---- */}
       <div className="vtw-bottom-actions">
+        <div className="vtw-bottom-toggles">
+          <label className="vtw-auto-hunt-wrap">
+            <input
+              type="checkbox"
+              checked={filters.autoNiche}
+              onChange={(e) => set({ autoNiche: e.target.checked })}
+            />
+            <span className="vtw-auto-hunt-text">
+              <b>Tự động chuyển từ khóa</b>
+              <span>đến khi đủ {targetChannels} Kênh</span>
+            </span>
+          </label>
+          <label className="vtw-deep-drill-toggle">
+            <input
+              type="checkbox"
+              checked={filters.deepDrillSmallTrend}
+              onChange={(e) => set({ deepDrillSmallTrend: e.target.checked })}
+            />
+            <span className="vtw-deep-text">
+              <span className="vtw-deep-full">Săn kênh nhỏ / Mới Trend</span>
+              <span className="vtw-deep-sub">Deep Drill: dưới 50.000 sub, 30 ngày</span>
+            </span>
+          </label>
+        </div>
         {scanning ? (
-          <button type="button" className="vtw-stop-btn" onClick={stop}>
-            <Square size={14} className="inline mr-1" /> DỪNG
+          <button type="button" className="vtw-start-button is-stop" onClick={stop}>
+            <Square size={14} /> DỪNG TÌM KÊNH
           </button>
         ) : (
-          <button type="button" className="vtw-scan-btn" onClick={scan}>
-            <Search size={14} className="inline mr-1" /> QUÉT KÊNH
-          </button>
-        )}
-        <button
-          type="button"
-          className="px-5 py-2.5 rounded-[10px] bg-[#8e44ad] text-white font-black uppercase shadow-md hover:brightness-110 disabled:opacity-50 flex items-center gap-1.5"
-          onClick={analyzeKeywords}
-          disabled={analyzingKeywords || !results.length}
-        >
-          <Sparkles size={14} /> {analyzingKeywords ? 'ĐANG PHÂN TÍCH…' : 'ĐÁNH GIÁ TỪ KHÓA (AI)'}
-        </button>
-        <button
-          type="button"
-          className="vtw-scan-limit-button px-3 py-1.5 rounded-md border border-[#7a99b7] bg-white/10 text-white font-bold text-[11px] flex items-center gap-1.5"
-          style={{ background: '#3498db', color: '#fff' }}
-          onClick={() => setScanLimitOpen(true)}
-        >
-          <Target size={12} /> Mục tiêu: {targetChannels} kênh <ChevronDown size={12} />
-        </button>
-        <button
-          type="button"
-          className="px-4 py-2 rounded-[10px] bg-[#16a34a] text-white font-bold text-[11px] flex items-center gap-1.5 hover:brightness-110 disabled:opacity-50"
-          onClick={exportCSV}
-          disabled={!results.length}
-        >
-          <Download size={13} /> Xuất CSV
-        </button>
-        {!!results.length && (
-          <button
-            type="button"
-            className="px-4 py-2 rounded-[10px] bg-[#ef4444] text-white font-bold text-[11px] flex items-center gap-1.5 hover:brightness-110"
-            onClick={() => {
-              setResults([]);
-              setKeywordRows([]);
-              setStatus('');
-              toast('Đã xóa kết quả hiển thị.', 'info');
-            }}
-          >
-            <Trash2 size={13} /> Xóa kết quả
+          <button type="button" className="vtw-start-button" onClick={scan}>
+            <Play size={14} /> BẮT ĐẦU TÌM KÊNH
           </button>
         )}
       </div>
 
       {(scanning || analyzingKeywords || progress > 0) && (
-        <div className="mt-3 px-1">
+        <div className="vtw-progress-wrap">
           <div className="vtw-progress">
             <div className="vtw-progress-bar" style={{ width: progress + '%' }} />
           </div>
-          <div className="text-[10px] text-[#555] mt-1">{status}</div>
+          <div className="vtw-progress-text">
+            {status}
+            <span className="vtw-progress-key">
+              Key tiếp theo: {peek.key ? maskKey(peek.key) : '—'} ({peek.index + 1}/{peek.total})
+              {peek.exhausted ? ' — đang chờ cooldown' : ''}
+            </span>
+          </div>
         </div>
       )}
 
       {/* ---- Kết quả kênh ---- */}
-      {!!results.length && (
-        <div className="vtw-results-box mt-4">
-          <div className="vtw-results-header">
-            <div className="vtw-results-title">KẾT QUẢ TÌM KÊNH ({results.length})</div>
-            <div className="text-[10px] opacity-90">
-              Quét theo từ khóa: <strong>{filters.keyword}</strong>
+      <div className="vtw-results-box">
+        <div className="vtw-results-header">
+          <div className="vtw-results-heading">
+            <div className="vtw-results-title">
+              <CircleMinus size={14} /> DANH SÁCH KÊNH QUÉT ĐƯỢC (TỰ ĐỘNG LỌC THEO ĐIỀU KIỆN)
             </div>
+            <span className="vtw-results-count">TỔNG: {results.length}</span>
+            <button type="button" className="vtw-scan-limit-button" onClick={() => setScanLimitOpen(true)}>
+              <Settings size={12} /> Kết quả tối đa: {targetChannels}
+            </button>
           </div>
-          <div className="vtw-results-table-wrap">
-            <table className="vtw-results-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Kênh</th>
-                  <th>Chủ đề</th>
-                  <th className="text-right">Subs</th>
-                  <th className="text-right">Views</th>
-                  <th className="text-right">Videos</th>
-                  <th className="text-right">View TB/Video</th>
-                  <th className="text-right">Tuổi (ngày)</th>
-                  <th className="text-right">Sub/ngày</th>
-                  <th>Ngày tạo</th>
-                  <th className="text-center">Hành động</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((r, i) => (
+          <div className="vtw-results-actions">
+            <button type="button" className="vtw-action-btn vtw-action-btn--green" onClick={exportTXT}>
+              <Download size={12} /> TẢI TXT
+            </button>
+            <button type="button" className="vtw-action-btn vtw-action-btn--blue" onClick={followAll}>
+              <LineChart size={12} /> THEO DÕI TẤT CẢ
+            </button>
+            <button type="button" className="vtw-action-btn vtw-action-btn--red" onClick={clearAll}>
+              <Trash2 size={12} /> XÓA TẤT CẢ
+            </button>
+            {!!results.length && (
+              <button
+                type="button"
+                className="vtw-action-btn vtw-action-btn--purple"
+                onClick={analyzeKeywords}
+                disabled={analyzingKeywords}
+              >
+                <Sparkles size={12} /> {analyzingKeywords ? 'ĐANG PHÂN TÍCH…' : 'ĐÁNH GIÁ TỪ KHÓA (AI)'}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="vtw-results-table-wrap">
+          <table className="vtw-results-table">
+            <thead>
+              <tr>
+                <th>STT</th>
+                <th>Icon</th>
+                <th>Tên Kênh</th>
+                <th>Mã Kênh</th>
+                <th>Từ khóa/Ngách</th>
+                <th>Chủ đề</th>
+                <th>Thu nhập ($)</th>
+                <th>URL</th>
+                <th>Quốc gia</th>
+                <th>Ngày tạo</th>
+                <th>Tuổi kênh (ngày)</th>
+                <th>Sub</th>
+                <th>Views</th>
+                <th>Videos</th>
+                <th>★ Điểm ngách</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.length ? (
+                results.map((r, i) => (
                   <tr key={r.id}>
-                    <td>{i + 1}</td>
+                    <td className="vtw-cell-center">{i + 1}</td>
+                    <td className="vtw-cell-center">
+                      {r.thumbnail ? (
+                        <img
+                          src={r.thumbnail}
+                          alt=""
+                          className="vtw-channel-avatar"
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span className="vtw-channel-avatar">{(r.name || '?').slice(0, 2).toUpperCase()}</span>
+                      )}
+                    </td>
                     <td>
-                      <a
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2 text-[#2563eb] font-bold hover:underline min-w-[160px]"
-                      >
-                        {r.thumbnail ? (
-                          <img src={r.thumbnail} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
-                        ) : (
-                          <span className="w-7 h-7 rounded-full bg-[#e11d48] text-white flex items-center justify-center text-[9px] font-black shrink-0">
-                            {(r.name || '?').slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
-                        <span className="truncate max-w-[200px]">{r.name}</span>
-                        <ExternalLink size={11} className="shrink-0 opacity-60" />
+                      <a href={r.url} target="_blank" rel="noreferrer" className="vtw-channel-link" title={r.name}>
+                        <span className="truncate">{r.name}</span>
                       </a>
-                      <div className="text-[9px] text-[#94a3b8]">{r.keyword}</div>
                     </td>
-                    <td className="max-w-[220px]">
-                      <span className="block truncate" title={r.topic}>{r.topic || '—'}</span>
-                    </td>
-                    <td className="text-right font-bold">{formatCompact(r.subs)}</td>
-                    <td className="text-right">{formatCompact(r.views)}</td>
-                    <td className="text-right">{formatNumber(r.videos)}</td>
-                    <td className="text-right">{formatCompact(r.avgViews)}</td>
-                    <td className="text-right">{formatNumber(r.age)}</td>
-                    <td className="text-right font-bold text-[#16a34a]">
-                      {formatCompact(r.age ? r.subs / r.age : 0)}
-                    </td>
-                    <td>{formatDate(r.publishedAt)}</td>
                     <td>
-                      <div className="flex items-center justify-center gap-1">
+                      <span className="vtw-mono" title={r.id}>{r.id}</span>
+                    </td>
+                    <td>{r.keyword || '—'}</td>
+                    <td className="vtw-cell-topic">{r.topic || '—'}</td>
+                    <td className="vtw-cell-right">${formatCompact(Math.round(incomeOf(r)))}</td>
+                    <td>
+                      <a href={r.url} target="_blank" rel="noreferrer" className="vtw-url-link" title={r.url}>
+                        {String(r.url || '').replace('https://', '')} <ExternalLink size={10} />
+                      </a>
+                    </td>
+                    <td className="vtw-cell-center">{r.country || '—'}</td>
+                    <td className="vtw-cell-center">{formatDate(r.publishedAt)}</td>
+                    <td className="vtw-cell-center">{formatNumber(r.age)}</td>
+                    <td className="vtw-cell-right vtw-cell-strong">{formatCompact(r.subs)}</td>
+                    <td className="vtw-cell-right">{formatCompact(r.views)}</td>
+                    <td className="vtw-cell-right">{formatNumber(r.videos)}</td>
+                    <td className="vtw-cell-center">{scoreBadge(nicheScoreOf(r))}</td>
+                    <td>
+                      <div className="vtw-row-actions">
                         <button
                           type="button"
                           title="Thêm vào theo dõi"
-                          className="p-1.5 rounded-md bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] hover:bg-[#d1fae5]"
+                          className="vtw-icon-btn vtw-icon-btn--green"
                           onClick={() => {
                             window.dispatchEvent(
                               new CustomEvent('tk-add-tracking', {
@@ -648,9 +782,11 @@ export default function HunterTab() {
                         <button
                           type="button"
                           title="Phân tích SPY"
-                          className="p-1.5 rounded-md bg-[#faf5ff] text-[#7c3aed] border border-[#ddd6fe] hover:bg-[#f3e8ff]"
+                          className="vtw-icon-btn vtw-icon-btn--purple"
                           onClick={() => {
-                            window.dispatchEvent(new CustomEvent('tk-open-spy', { detail: { channelId: r.id, name: r.name } }));
+                            window.dispatchEvent(
+                              new CustomEvent('tk-open-spy', { detail: { channelId: r.id, name: r.name } })
+                            );
                             toast(`Đã chuyển kênh "${r.name}" sang tab SPY.`, 'info');
                           }}
                         >
@@ -659,61 +795,74 @@ export default function HunterTab() {
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="vtw-footer-status">
-            Lọc theo: {formatNumber(filters.minSub)}–{formatNumber(filters.maxSub)} sub ·{' '}
-            {formatNumber(filters.minVideo)}–{formatNumber(filters.maxVideo)} video · ≥{formatCompact(filters.minViews)}{' '}
-            view {filters.deepDrillSmallTrend ? ' · Deep Drill: kênh ≤100K sub, video 30 ngày' : ''}
-          </div>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={16}>
+                    <div className="vtw-results-empty">
+                      Chưa có kết quả nào được tìm thấy. Bấm "Bắt đầu tìm kênh" để bắt đầu...
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
+      </div>
 
       {/* ---- Bảng đánh giá từ khóa ---- */}
       {!!keywordRows.length && (
-        <div className="vtw-results-box mt-4">
-          <div className="vtw-results-header" style={{ background: '#8e44ad' }}>
-            <div className="vtw-results-title">ĐÁNH GIÁ & XẾP HẠNG TỪ KHÓA (AI)</div>
-            <button
-              type="button"
-              className="vtw-scan-limit-button"
-              onClick={() => {
-                const lines = keywordRows.map((r) => [r.text, r.score, r.volume, r.competition, r.overall, r.words, r.vph, r.trendVideosCount, r.potential]);
-                downloadText('tu-khoa-ai.csv', toCSV(lines, ['Từ khóa', 'Điểm liên quan', 'Khối lượng', 'Cuộc thi', 'Nhìn chung', 'Số từ', 'VPH', 'Video Trending', 'Tiềm năng']), 'text/csv;charset=utf-8');
-              }}
-            >
-              <Download size={12} /> Xuất CSV
-            </button>
+        <div className="vtw-results-box vtw-results-box--ai">
+          <div className="vtw-results-header vtw-results-header--ai">
+            <div className="vtw-results-heading">
+              <div className="vtw-results-title">
+                <Sparkles size={14} /> ĐÁNH GIÁ &amp; XẾP HẠNG TỪ KHÓA (AI)
+              </div>
+            </div>
+            <div className="vtw-results-actions">
+              <button
+                type="button"
+                className="vtw-action-btn vtw-action-btn--green"
+                onClick={() => {
+                  const lines = keywordRows.map((r) => [r.text, r.score, r.volume, r.competition, r.overall, r.words, r.vph, r.trendVideosCount, r.potential]);
+                  downloadText(
+                    'tu-khoa-ai.csv',
+                    toCSV(lines, ['Từ khóa', 'Điểm liên quan', 'Khối lượng', 'Cuộc thi', 'Nhìn chung', 'Số từ', 'VPH', 'Video Trending', 'Tiềm năng']),
+                    'text/csv;charset=utf-8'
+                  );
+                }}
+              >
+                <Download size={12} /> TẢI CSV
+              </button>
+            </div>
           </div>
           <div className="vtw-keyword-table-wrap">
             <table className="vtw-keyword-table">
               <thead>
                 <tr>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase">Từ khóa</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Điểm liên quan</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-right">Khối lượng tìm kiếm</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Cuộc thi</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Nhìn chung</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Số từ</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-right">Trung bình VPH</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Video Trending</th>
-                  <th className="px-6 py-4 text-[10px] font-black text-gray-500 uppercase text-center">Tiềm năng</th>
+                  <th>Từ khóa</th>
+                  <th className="vtw-cell-center">Điểm liên quan</th>
+                  <th className="vtw-cell-right">Khối lượng tìm kiếm</th>
+                  <th className="vtw-cell-center">Cuộc thi</th>
+                  <th className="vtw-cell-center">Nhìn chung</th>
+                  <th className="vtw-cell-center">Số từ</th>
+                  <th className="vtw-cell-right">Trung bình VPH</th>
+                  <th className="vtw-cell-center">Video Trending</th>
+                  <th className="vtw-cell-center">Tiềm năng</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody>
                 {keywordRows.map((r, i) => (
                   <tr key={i}>
-                    <td className="px-6 py-3 font-bold text-[#1e293b]">{r.text}</td>
-                    <td className="px-6 py-3 text-center">{scoreBadge(r.score)}</td>
-                    <td className="px-6 py-3 text-right font-bold">{r.volume}</td>
-                    <td className="px-6 py-3 text-center">{competitionBadge(r.competition)}</td>
-                    <td className="px-6 py-3 text-center font-bold">{r.overall}</td>
-                    <td className="px-6 py-3 text-center">{r.words}</td>
-                    <td className="px-6 py-3 text-right">{formatNumber(Math.round(r.vph))}</td>
-                    <td className="px-6 py-3 text-center">{r.trendVideosCount}</td>
-                    <td className="px-6 py-3 text-center">{potentialBadge(r.potential)}</td>
+                    <td className="vtw-cell-strong">{r.text}</td>
+                    <td className="vtw-cell-center">{scoreBadge(r.score)}</td>
+                    <td className="vtw-cell-right vtw-cell-strong">{r.volume}</td>
+                    <td className="vtw-cell-center">{competitionBadge(r.competition)}</td>
+                    <td className="vtw-cell-center vtw-cell-strong">{r.overall}</td>
+                    <td className="vtw-cell-center">{r.words}</td>
+                    <td className="vtw-cell-right">{formatNumber(Math.round(r.vph))}</td>
+                    <td className="vtw-cell-center">{r.trendVideosCount}</td>
+                    <td className="vtw-cell-center">{potentialBadge(r.potential)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BadgeCheck, Square, Users, Eye, Video, CalendarDays, ExternalLink, Plus, TrendingUp } from 'lucide-react';
+import { BadgeCheck, Square, Users, Eye, Video, CalendarDays, ExternalLink, Plus, TrendingUp, Zap, Search, RotateCcw } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { getChannels, getChannelUploads, getVideos, parseChannelInput, searchChannels } from '../lib/youtube';
 import { formatCompact, formatNumber, formatDate, channelAgeDays, vph, secondsToDuration } from '../lib/format';
@@ -79,75 +79,90 @@ export default function ChannelCheckerTab() {
 
   return (
     <div>
-      <div className="vtw-spy-toolbar">
-        <input
-          type="text"
-          className="vtw-main-input flex-1 min-w-[260px] h-9"
-          placeholder="Dán link kênh (youtube.com/channel/UC..., /@handle, /c/tên) hoặc ID kênh"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !loading) check();
-          }}
-        />
-        {loading ? (
-          <button type="button" className="vtw-stop-btn h-9" onClick={() => abort.cancel()}>
-            <Square size={13} className="inline mr-1" /> DỪNG
-          </button>
-        ) : (
-          <button type="button" className="vtw-scan-btn h-9" onClick={check}>
-            <BadgeCheck size={14} className="inline mr-1" /> KIỂM TRA KÊNH
-          </button>
-        )}
+      <div className="vtw-hero-card vtw-hero-card--channel">
+        <div className="vtw-hero-head">
+          <span className="vtw-hero-icon">
+            <Zap size={20} />
+          </span>
+          <h2 className="vtw-hero-title">KIỂM TRA THÔNG TIN KÊNH</h2>
+        </div>
+        <p className="vtw-hero-desc">
+          Phân tích toàn diện stats kênh: Subscriber, Views, Region và khả năng Monetization.
+        </p>
+        <div className="vtw-hero-form vtw-hero-form--channel">
+          <div className="vtw-hero-input vtw-hero-input--channel">
+            <Search size={17} />
+            <input
+              type="text"
+              placeholder="Dán link kênh (ví dụ: youtube.com/@TenKenh)"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !loading) check();
+              }}
+            />
+          </div>
+          {loading ? (
+            <button type="button" className="vtw-hero-btn vtw-hero-btn--stop" onClick={() => abort.cancel()}>
+              <Square size={15} /> Dừng
+            </button>
+          ) : (
+            <button type="button" className="vtw-hero-btn vtw-hero-btn--orange" onClick={check}>
+              <Search size={16} /> Kiểm tra Kênh
+            </button>
+          )}
+        </div>
       </div>
 
-      {status && <div className="text-[11px] text-[#555] mt-2">{status}</div>}
+      {status && <div className="vtw-toolbar-status">{status}</div>}
 
       {channel && (
         <>
-          <div className="vtw-results-box mt-4">
+          <div className="vtw-results-box">
             <div className="vtw-results-header">
-              <div className="vtw-results-title">THÔNG TIN KÊNH</div>
-              <a
-                href={`https://youtube.com/channel/${channel.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[10px] underline opacity-90 flex items-center gap-1"
-              >
-                Mở kênh <ExternalLink size={10} />
-              </a>
+              <div className="vtw-results-heading">
+                <div className="vtw-results-title">THÔNG TIN KÊNH</div>
+                <a
+                  href={`https://youtube.com/channel/${channel.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="vtw-results-link"
+                >
+                  Mở kênh <ExternalLink size={10} />
+                </a>
+              </div>
             </div>
-            <div className="p-4 flex flex-col md:flex-row gap-4">
+            <div className="vtw-channel-detail">
               {snippet.thumbnails && snippet.thumbnails.medium ? (
                 <img
                   src={snippet.thumbnails.medium.url}
                   alt=""
-                  className="w-[80px] h-[80px] rounded-full object-cover border-2 border-[#e2e8f0] shrink-0"
+                  className="vtw-channel-detail-avatar"
                   referrerPolicy="no-referrer"
                 />
               ) : null}
-              <div className="min-w-0 flex-1">
-                <div className="font-black text-[15px] text-[#1e293b]">{snippet.title}</div>
-                <div className="text-[11px] text-[#64748b] mt-1 leading-relaxed">
+              <div className="vtw-channel-detail-main">
+                <div className="vtw-channel-detail-name">{snippet.title}</div>
+                <div className="vtw-channel-detail-meta">
                   Tạo {formatDate(snippet.publishedAt)} · {formatNumber(ageDays)} ngày tuổi · Quốc gia:{' '}
                   {snippet.country || 'Không rõ'}
                 </div>
                 {(channel.brandingSettings && channel.brandingSettings.channel && channel.brandingSettings.channel.keywords) ? (
-                  <div className="text-[10px] text-[#94a3b8] mt-1">
+                  <div className="vtw-subtext vtw-channel-keywords">
                     Từ khóa kênh: {channel.brandingSettings.channel.keywords.slice(0, 160)}
                   </div>
                 ) : null}
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-3">
+                <div className="vtw-channel-stats">
                   <Stat label="Subscribers" value={formatCompact(st.subscriberCount)} icon={<Users size={12} />} color="#2563eb" />
                   <Stat label="Tổng view" value={formatCompact(st.viewCount)} icon={<Eye size={12} />} color="#e74c3c" />
                   <Stat label="Tổng video" value={formatNumber(st.videoCount)} icon={<Video size={12} />} color="#16a34a" />
                   <Stat label="View TB/video" value={formatCompact(avgViews)} icon={<Eye size={12} />} color="#f59e0b" />
                   <Stat label="Sub/ngày" value={formatCompact(ageDays ? Number(st.subscriberCount || 0) / ageDays : 0)} icon={<TrendingUp size={12} />} color="#9b59b6" />
                 </div>
-                <div className="flex gap-2 mt-3">
+                <div className="vtw-channel-actions">
                   <button
                     type="button"
-                    className="px-3 py-1.5 rounded-md bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] font-bold text-[11px] flex items-center gap-1 hover:bg-[#d1fae5]"
+                    className="vtw-mini-btn vtw-mini-btn--green"
                     onClick={() => {
                       window.dispatchEvent(
                         new CustomEvent('tk-add-tracking', {
@@ -171,7 +186,7 @@ export default function ChannelCheckerTab() {
                   </button>
                   <button
                     type="button"
-                    className="px-3 py-1.5 rounded-md bg-[#faf5ff] text-[#7c3aed] border border-[#ddd6fe] font-bold text-[11px] flex items-center gap-1 hover:bg-[#f3e8ff]"
+                    className="vtw-mini-btn vtw-mini-btn--purple"
                     onClick={() => {
                       window.dispatchEvent(
                         new CustomEvent('tk-open-spy', { detail: { channelId: channel.id, name: snippet.title } })
@@ -187,28 +202,31 @@ export default function ChannelCheckerTab() {
           </div>
 
           {!!recent.length && (
-            <div className="vtw-results-box mt-4">
-              <div className="vtw-results-header" style={{ background: '#842b25' }}>
-                <div className="vtw-results-title">VIDEO MỚI NHẤT ({recent.length})</div>
+            <div className="vtw-results-box">
+              <div className="vtw-results-header">
+                <div className="vtw-results-heading">
+                  <div className="vtw-results-title">VIDEO MỚI NHẤT</div>
+                  <span className="vtw-results-count">{recent.length}</span>
+                </div>
               </div>
               <div className="vtw-tracking-table-box">
                 <table className="vtw-tracking-table">
                   <thead>
                     <tr>
-                      <th className="px-2 py-1 border-r border-[#ccc]">Video</th>
-                      <th className="px-2 py-1 border-r border-[#ccc]">Ngày đăng</th>
-                      <th className="px-2 py-1 border-r border-[#ccc]">Thời lượng</th>
-                      <th className="px-2 py-1 border-r border-[#ccc] text-right">Views</th>
-                      <th className="px-2 py-1 border-r border-[#ccc] text-right">VPH</th>
+                      <th>Video</th>
+                      <th>Ngày đăng</th>
+                      <th>Thời lượng</th>
+                      <th className="vtw-cell-right">Views</th>
+                      <th className="vtw-cell-right">VPH</th>
                     </tr>
                   </thead>
                   <tbody>
                     {recent.map((v) => (
                       <tr key={v.id}>
-                        <td>
+                        <td className="vtw-cell-video">
                           <button
                             type="button"
-                            className="text-left text-[#2563eb] hover:underline font-bold truncate block max-w-[380px]"
+                            className="vtw-video-link"
                             onClick={() => openVideoPreview(v.id, v.title)}
                             title={v.title}
                           >
@@ -217,8 +235,11 @@ export default function ChannelCheckerTab() {
                         </td>
                         <td>{formatDate(v.publishedAt)}</td>
                         <td>{v.duration}</td>
-                        <td className="text-right">{formatNumber(v.views)}</td>
-                        <td className="text-right font-bold" style={{ color: v.vph >= 5000 ? '#16a34a' : v.vph >= 1000 ? '#f59e0b' : '#94a3b8' }}>
+                        <td className="vtw-cell-right">{formatNumber(v.views)}</td>
+                        <td
+                          className="vtw-cell-right vtw-cell-strong"
+                          style={{ color: v.vph >= 5000 ? '#16a34a' : v.vph >= 1000 ? '#f59e0b' : '#94a3b8' }}
+                        >
                           {formatNumber(v.vph)}
                         </td>
                       </tr>
@@ -231,10 +252,6 @@ export default function ChannelCheckerTab() {
         </>
       )}
 
-      <div className="mt-4 flex items-center gap-2 text-[10px] text-[#94a3b8]">
-        <CalendarDays size={12} /> Kiểm tra kênh giúp đo nhanh: kênh đang tăng trưởng hay đã đứng, VPH video mới thế
-        nào trước khi quyết định học format.
-      </div>
     </div>
   );
 }
