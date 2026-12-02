@@ -1,17 +1,31 @@
-import React, { useState } from 'react';
-import { BadgeCheck, Square, Users, Eye, Video, CalendarDays, ExternalLink, Plus, TrendingUp, Zap, Search, RotateCcw } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { BadgeCheck, Square, Users, Eye, Video, CalendarDays, ExternalLink, Plus, TrendingUp, Zap, Search, RotateCcw, Sparkles } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { getChannels, getChannelUploads, getVideos, parseChannelInput, searchChannels } from '../lib/youtube';
+import { generateContent } from '../lib/gemini';
+import { splitReportSections } from '../lib/report';
 import { formatCompact, formatNumber, formatDate, channelAgeDays, vph, secondsToDuration } from '../lib/format';
 import { INTERNAL_MODE } from '../lib/builtin-keys';
 
+const CHANNEL_AI_SECTIONS = [
+  { key: 'THÔNG TIN', label: 'Thông tin' },
+  { key: 'KIẾM TIỀN', label: 'Kiếm tiền' },
+  { key: 'VIDEO', label: 'Video' },
+  { key: 'ĐỊNH VỊ', label: 'Định vị' },
+  { key: 'CẬI THIỆN', label: 'Cải thiện' },
+  { key: 'KẾT LUẬN', label: 'Kết luận' }
+];
+
 export default function ChannelCheckerTab() {
-  const { ytKeys, toast, setApiModalOpen, openVideoPreview } = useAppState();
+  const { ytKeys, geminiKeys, geminiSelection, geminiRotationEnabled, geminiRotationModels, toast, setApiModalOpen, openVideoPreview } = useAppState();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [channel, setChannel] = useState(null);
   const [recent, setRecent] = useState([]);
+  const [channelReport, setChannelReport] = useState('');
+  const [channelAiTab, setChannelAiTab] = useState(CHANNEL_AI_SECTIONS[0].key);
+  const [analyzingChannel, setAnalyzingChannel] = useState(false);
   const abort = useAbort();
 
   const check = async () => {
@@ -28,6 +42,7 @@ export default function ChannelCheckerTab() {
     setLoading(true);
     setChannel(null);
     setRecent([]);
+    setChannelReport('');
     setStatus('Đang kiểm tra kênh…');
     abort.start();
     const signal = abort.signalRef.current.signal;
@@ -76,6 +91,91 @@ export default function ChannelCheckerTab() {
   const snippet = (channel && channel.snippet) || {};
   const avgViews = st.videoCount ? Math.round(Number(st.viewCount || 0) / Number(st.videoCount)) : 0;
   const ageDays = channel ? Math.round(channelAgeDays(snippet.publishedAt)) : 0;
+
+  // Báo cáo AI kênh tách theo 6 mục (tabs).
+  const channelSections = useMemo(
+    () => splitReportSections(channelReport, CHANNEL_AI_SECTIONS.map((s) => s.key)),
+    [channelReport]
+  );
+  const activeChannelAi = CHANNEL_AI_SECTIONS.find((s) => s.key === channelAiTab) || CHANNEL_AI_SECTIONS[0];
+  const channelAiBody = (channelSections[activeChannelAi.key] || '').trim() || (channelReport || '').trim();
+
+  // ---------- PHÂN TÍCH AI KÊNH ----------
+  const analyzeChannelAI = async () => {
+    if (!channel) {
+      toast('Chưa có dữ liệu kênh. Kiểm tra kênh trước.', 'error');
+      return;
+    }
+    if (!geminiKeys.length) {
+      toast(INTERNAL_MODE ? 'Chưa có key AI nội bộ khả dụng (liên hệ quản trị viên).' : 'Lỗi: Vui lòng nhập ít nhất 1 key AI ở Cài đặt API.', 'error');
+      setApiModalOpen(true);
+      return;
+    }
+    setAnalyzingChannel(true);
+    setStatus('AI đang phân tích kênh…');
+    abort.start();
+    const signal = abort.signalRef.current.signal;
+    try {
+      const recentPerf = recent.map(
+        (u) => `- "${u.title}" | ${formatDate(u.publishedAt)} | ${formatNumber(u.views)} view | VPH ${formatNumber(u.vph)} | ${u.duration}`
+      );
+      const kw = channel.brandingSettings && channel.brandingSettings.channel && channel.brandingSettings.channel.keywords;
+      const prompt = [
+        `Bạn là chuyên gia phân tích kênh YouTube. Hãy viết BÁO CÁO PHÂN TÍCH kênh: ${snippet.title}`,
+        `ID Kênh: ${channel.id}`,
+        `Thời gian: ${new Date().toLocaleString('vi-VN')}`,
+        '',
+        'THỐNG KÊ TỔNG:',
+        `- Subscribers: ${formatNumber(st.subscriberCount)}`,
+        `- Tổng view: ${formatNumber(st.viewCount)}`,
+        `- Tổng số video: ${formatNumber(st.videoCount)}`,
+        `- Ngày tạo kênh: ${formatDate(snippet.publishedAt)}`,
+        `- Tuổi kênh (ngày): ${formatNumber(ageDays)}`,
+        `- Quốc gia: ${snippet.country || 'Không rõ'}`,
+        `- View TB/video: ${formatCompact(avgViews)}`,
+        kw ? `- Từ khóa kênh: ${String(kw).slice(0, 160)}` : '',
+        '',
+        `VIDEO MỚI NHẤT (${recent.length}, dữ liệu thật):`,
+        ...recentPerf,
+        '',
+        'YÊU CẦU BÁO CÁO (viết bằng tiếng Việt, không markdown):',
+        'Viết đúng 6 phần sau, mỗi phần bắt đầu bằng TÊN PHẦN trên một dòng riêng, không thêm số thứ tự, không tiêu đề phụ lề:',
+        'THÔNG TIN: tổng hợp chân dung kênh (tên, ngày tạo, quốc gia, sub, view, số video, định vị).',
+        'KIẾM TIỀN: đánh giá khả năng kiếm tiền/monetize tiềm năng, RPM giả định, hướng thu nhập.',
+        'VIDEO: phân tích hiệu suất video (VPH trung bình, video nổi bật, format, tần suất đăng).',
+        'ĐỊNH VỊ: đánh giá vị thế kênh trong ngách/thị trường, điểm mạnh/điểm yếu.',
+        'CẬI THIỆN: gợi ý cải thiện cụ thể để tăng trưởng.',
+        'KẾT LUẬN: 1 câu IN HOA kèm emoji (🚀/🎯/⚠️/💀), kèm lý do dựa trên số liệu.',
+        '',
+        'Dựa trên dữ liệu thật phía trên, không được bịa số.'
+      ].filter(Boolean).join('\n');
+      const { text } = await generateContent({
+        keys: geminiKeys,
+        selection: geminiSelection,
+        rotationModels: geminiRotationEnabled ? geminiRotationModels : null,
+        prompt,
+        signal
+      });
+      const report = String(text || '').trim();
+      setChannelReport(report);
+      const secs = splitReportSections(report, CHANNEL_AI_SECTIONS.map((s) => s.key));
+      const firstFilled = CHANNEL_AI_SECTIONS.find((s) => (secs[s.key] || '').trim());
+      setChannelAiTab((firstFilled || CHANNEL_AI_SECTIONS[0]).key);
+      setStatus('Phân tích AI kênh hoàn tất.');
+      toast('Đã xong báo cáo AI cho kênh.', 'success');
+    } catch (error) {
+      if (error && error.name === 'AbortError') toast('Đã dừng yêu cầu.', 'info');
+      else toast('Lỗi AI: ' + (error && error.message), 'error', 8000);
+      setStatus('');
+    } finally {
+      setAnalyzingChannel(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!channel) return;
+    setChannelAiTab(CHANNEL_AI_SECTIONS[0].key);
+  }, [channel]);
 
   return (
     <div>
@@ -130,6 +230,16 @@ export default function ChannelCheckerTab() {
                 >
                   Mở kênh <ExternalLink size={10} />
                 </a>
+              </div>
+              <div className="vtw-results-actions">
+                <button
+                  type="button"
+                  className="vtw-action-btn vtw-action-btn--purple"
+                  onClick={analyzeChannelAI}
+                  disabled={analyzingChannel || !channel}
+                >
+                  <Sparkles size={12} /> {analyzingChannel ? 'ĐANG PHÂN TÍCH…' : 'PHÂN TÍCH AI'}
+                </button>
               </div>
             </div>
             <div className="vtw-channel-detail">
@@ -200,6 +310,27 @@ export default function ChannelCheckerTab() {
               </div>
             </div>
           </div>
+
+          {channelReport && (
+            <div className="vtw-report-block">
+              <div className="vtw-ai-tabs" role="tablist">
+                {CHANNEL_AI_SECTIONS.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={channelAiTab === s.key}
+                    className={`vtw-ai-tab${channelAiTab === s.key ? ' vtw-tab-active' : ''}`}
+                    onClick={() => setChannelAiTab(s.key)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div className="vtw-report-label">Báo cáo AI kênh (AI) — {activeChannelAi.label}</div>
+              <div className="vtw-spy-report">{channelAiBody}</div>
+            </div>
+          )}
 
           {!!recent.length && (
             <div className="vtw-results-box">

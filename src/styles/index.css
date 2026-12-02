@@ -1999,6 +1999,26 @@ select.vtw-main-input { padding: 0 6px; }
   color: #64748b;
 }
 .vtw-report-block { margin-top: 12px; }
+.vtw-ai-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.vtw-ai-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #174172;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.vtw-ai-tab:hover { background: #eff6ff; }
+.vtw-ai-tab.vtw-tab-active { background: #3498db; border-color: #3498db; color: #fff; }
+.vtw-ai-tab.vtw-tab-active:hover { background: #2980b9; }
 .vtw-report-label {
   margin-bottom: 6px;
   font-size: 11px;

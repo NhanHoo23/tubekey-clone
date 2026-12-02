@@ -1,11 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { FileVideo, Sparkles, Copy, Square, ExternalLink, ThumbsUp, MessageSquare, Eye, Clock, Trash2, Search, RotateCcw } from 'lucide-react';
 import { useAppState, useAbort } from '../AppState';
 import { getVideos, parseVideoInput, getChannels } from '../lib/youtube';
 import { generateContent } from '../lib/gemini';
+import { splitReportSections } from '../lib/report';
 import { KEYS, loadJSON, saveJSON } from '../lib/store';
 import { formatCompact, formatNumber, formatDate, vph, secondsToDuration } from '../lib/format';
 import { INTERNAL_MODE } from '../lib/builtin-keys';
+
+const VIDEO_AI_SECTIONS = [
+  { key: 'TỔNG QUAN', label: 'Tổng quan' },
+  { key: 'CHI TIẾT', label: 'Chi tiết' },
+  { key: 'SEO', label: 'SEO' },
+  { key: 'ĐÁNH GIÁ', label: 'Đánh giá' },
+  { key: 'NỘI DUNG', label: 'Nội dung' },
+  { key: 'KẾT LUẬN', label: 'Kết luận' }
+];
 
 export default function VideoCheckerTab() {
   const { ytKeys, geminiKeys, geminiSelection, geminiRotationEnabled, geminiRotationModels, toast, setApiModalOpen, openVideoPreview } = useAppState();
@@ -16,6 +26,7 @@ export default function VideoCheckerTab() {
   const [video, setVideo] = useState(null);
   const [channelInfo, setChannelInfo] = useState(null);
   const [analysis, setAnalysis] = useState('');
+  const [videoAiTab, setVideoAiTab] = useState(VIDEO_AI_SECTIONS[0].key);
   const [history, setHistory] = useState(() => loadJSON(KEYS.videoHistory, []));
   const abort = useAbort();
 
@@ -96,11 +107,14 @@ export default function VideoCheckerTab() {
         video.tags.length ? `Tags (${video.tags.length}): ${video.tags.slice(0, 40).join(', ')}` : 'Video không có tags.',
         `Mô tả (cắt ngắn): ${video.description.slice(0, 300)}`,
         '',
-        'Viết phân tích bằng tiếng Việt, không markdown, gồm các phần:',
-        '1. TỔNG QUAN: vì sao video này có/không có lượng view như vậy.',
-        '2. TAGS & TỪ KHÓA: tag nào tốt, tag nào nên thêm nếu làm video tương tự.',
-        '3. TIÊU ĐỀ & THUMBNAIL: nhận xét cấu trúc tiêu đề, gợi ý cải thiện.',
-        '4. KẾT LUẬN: 1 câu IN HOA kèm emoji (🚀 Video mẫu đáng học / ⚠️ Bình thường / 💀 Yếu), kèm lý do ngắn.'
+        'YÊU CẦU BÁO CÁO (viết bằng tiếng Việt, không markdown):',
+        'Viết đúng 6 phần sau, mỗi phần bắt đầu bằng TÊN PHẦN trên một dòng riêng, không thêm số thứ tự, không tiêu đề phụ lề:',
+        'TỔNG QUAN: vì sao video này có/không có lượng view như vậy.',
+        'CHI TIẾT: phân tích chi tiết các chỉ số (views, likes, comments, VPH, tags, thời lượng).',
+        'SEO: nhận xét tag, từ khóa, tiêu đề, thumbnail; gợi ý cải thiện SEO.',
+        'ĐÁNH GIÁ: đánh giá mức độ hấp dẫn, chất lượng nội dung, vị thế video.',
+        'NỘI DUNG: tóm tắt nội dung chính và gợi ý cấu trúc video.',
+        'KẾT LUẬN: 1 câu IN HOA kèm emoji (🚀 Video mẫu đáng học / ⚠️ Bình thường / 💀 Yếu), kèm lý do ngắn.'
       ].join('\n');
       const { text } = await generateContent({
         keys: geminiKeys,
@@ -130,6 +144,18 @@ export default function VideoCheckerTab() {
   };
 
   const vphValue = video ? Math.round(vph(video.views, video.publishedAt)) : 0;
+
+  // Báo cáo AI tách theo 6 mục (tabs).
+  const videoSections = useMemo(
+    () => splitReportSections(analysis, VIDEO_AI_SECTIONS.map((s) => s.key)),
+    [analysis]
+  );
+  useEffect(() => {
+    const firstFilled = VIDEO_AI_SECTIONS.find((s) => (videoSections[s.key] || '').trim());
+    if (firstFilled) setVideoAiTab(firstFilled.key);
+  }, [analysis, videoSections]);
+  const activeVideoAi = VIDEO_AI_SECTIONS.find((s) => s.key === videoAiTab) || VIDEO_AI_SECTIONS[0];
+  const videoAiBody = (videoSections[activeVideoAi.key] || '').trim() || (analysis || '').trim();
 
   return (
     <div>
@@ -249,8 +275,22 @@ export default function VideoCheckerTab() {
 
           {analysis && (
             <div className="vtw-report-block">
-              <div className="vtw-report-label">Phân tích video (AI)</div>
-              <div className="vtw-spy-report">{analysis}</div>
+              <div className="vtw-ai-tabs" role="tablist">
+                {VIDEO_AI_SECTIONS.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={videoAiTab === s.key}
+                    className={`vtw-ai-tab${videoAiTab === s.key ? ' vtw-tab-active' : ''}`}
+                    onClick={() => setVideoAiTab(s.key)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div className="vtw-report-label">Phân tích video (AI) — {activeVideoAi.label}</div>
+              <div className="vtw-spy-report">{videoAiBody}</div>
             </div>
           )}
         </>
