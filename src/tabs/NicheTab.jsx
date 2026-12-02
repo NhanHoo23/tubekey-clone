@@ -24,6 +24,7 @@ export default function NicheTab() {
   const [keywordLimit, setKeywordLimit] = useState(50);
   const [timeRange, setTimeRange] = useState('30');
   const [chip, setChip] = useState(null);
+  const [tool, setTool] = useState('Video xu hướng');
   const abort = useAbort();
   const stopRef = useRef(false);
 
@@ -131,7 +132,7 @@ export default function NicheTab() {
       const search = await searchVideos({
         q: niche.keyword,
         regionCode: region,
-        publishedAfter: new Date(Date.now() - Number(timeRange) * 864e5).toISOString(),
+        publishedAfter: new Date(Date.now() - (timeRange === 'any' ? 0 : Number(timeRange)) * 864e5).toISOString(),
         order: 'viewCount',
         maxResults: Math.min(50, Math.max(10, targetCount)),
         keys: ytKeys,
@@ -283,9 +284,13 @@ export default function NicheTab() {
           <label className="vtw-niche-field">
             <span className="vtw-niche-block-label">Thời gian đăng</span>
             <select className="vtw-main-input" value={timeRange} onChange={(e) => setTimeRange(e.target.value)}>
+              <option value="1">24 giờ qua</option>
+              <option value="7">7 ngày qua</option>
+              <option value="14">14 ngày qua</option>
               <option value="30">30 ngày qua</option>
               <option value="90">90 ngày qua</option>
               <option value="365">1 năm qua</option>
+              <option value="any">Toàn thời gian</option>
             </select>
           </label>
         </div>
@@ -315,11 +320,12 @@ export default function NicheTab() {
         <div className="vtw-niche-block">
           <div className="vtw-niche-block-head">
             <span className="vtw-niche-block-label">Hiển thị từ khóa</span>
-            <span className="vtw-niche-block-value">{keywordLimit} items</span>
+            <span className="vtw-niche-block-value">{keywordLimit === 50 ? '50 items' : keywordLimit === 100 ? '100 from' : 'all'}</span>
           </div>
           <select className="vtw-main-input" value={keywordLimit} onChange={(e) => setKeywordLimit(Number(e.target.value))}>
-            <option value={50}>50 từ khóa</option>
-            <option value={100}>100 từ khóa</option>
+            <option value={50}>50 from</option>
+            <option value={100}>100 from</option>
+            <option value={200}>Toàn bộ (Tất cả)</option>
           </select>
         </div>
 
@@ -336,11 +342,23 @@ export default function NicheTab() {
         <div className="vtw-niche-block">
           <div className="vtw-niche-block-label">Công cụ phân tích</div>
           <div className="vtw-niche-cat-list">
-            <button type="button" className="vtw-niche-cat-btn is-active">
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Video xu hướng' ? 'is-active' : ''}`} onClick={() => setTool('Video xu hướng')}>
               <LineChart size={13} /> Video xu hướng
             </button>
-            <button type="button" className="vtw-niche-cat-btn">
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Kênh/ngách xu hướng' ? 'is-active' : ''}`} onClick={() => setTool('Kênh/ngách xu hướng')}>
               <Users size={13} /> Kênh/ngách xu hướng
+            </button>
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Tổng quan' ? 'is-active' : ''}`} onClick={() => setTool('Tổng quan')}>
+              <Compass size={13} /> Tổng quan
+            </button>
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Khám phá Shorts' ? 'is-active' : ''}`} onClick={() => setTool('Khám phá Shorts')}>
+              <Compass size={13} /> Khám phá Shorts
+            </button>
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Từ Khóa' ? 'is-active' : ''}`} onClick={() => setTool('Từ Khóa')}>
+              <Compass size={13} /> Từ Khóa
+            </button>
+            <button type="button" className={`vtw-niche-cat-btn ${tool === 'Mẫu ảnh thu nhỏ' ? 'is-active' : ''}`} onClick={() => setTool('Mẫu ảnh thu nhỏ')}>
+              <Compass size={13} /> Mẫu ảnh thu nhỏ
             </button>
           </div>
         </div>
