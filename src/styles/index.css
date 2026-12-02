@@ -1387,6 +1387,12 @@ select.vtw-main-input { padding: 0 6px; }
   padding: 12px 14px;
   overflow-y: auto;
 }
+/* Các khối kết quả / lịch sử không được co lại khi body cuộn → tránh chồng lên nhau. */
+.vtw-niche-body > .vtw-results-box,
+.vtw-niche-body > .vtw-niche-progress,
+.vtw-niche-body > .vtw-topic-list,
+.vtw-niche-body > .vtw-niche-suggestions,
+.vtw-niche-body > .vtw-niche-history { flex-shrink: 0; }
 .vtw-niche-progress { display: flex; flex-direction: column; gap: 4px; }
 
 .vtw-niche-suggestions { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
