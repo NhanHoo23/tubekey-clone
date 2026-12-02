@@ -478,48 +478,223 @@ export default function NicheTab() {
         <div className="tk-niche-filterwrap">
           <div className="tk-niche-filters">
             <div className="tk-niche-scroll">
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'views' || viewsApplied ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'views' ? null : 'views'))}
-              >
-                Lượt xem
-              </button>
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'subs' || subsApplied ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'subs' ? null : 'subs'))}
-              >
-                Người đăng ký: ≤ 250.000
-              </button>
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'type' || contentType !== 'all' ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'type' ? null : 'type'))}
-              >
-                Loại nội dung
-              </button>
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'country' || countries.length ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'country' ? null : 'country'))}
-              >
-                Quốc gia kênh
-              </button>
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'more' || hdOnly || captionOnly || durApplied ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'more' ? null : 'more'))}
-              >
-                Lọc thêm
-              </button>
-              <button
-                type="button"
-                className={`tk-niche-chip${filterOpen === 'sort' || sortBy !== 'relevance' ? ' is-active' : ''}`}
-                onClick={() => setFilterOpen((prev) => (prev === 'sort' ? null : 'sort'))}
-              >
-                Sắp xếp
-              </button>
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'views' || viewsApplied ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'views' ? null : 'views'))}
+                >
+                  Lượt xem
+                </button>
+                {filterOpen === 'views' && (
+                  <div className="tk-niche-panel" role="group" aria-label="Lượt xem">
+                    <div className="tk-niche-panel-presets">
+                      {[
+                        ['Tất cả', null],
+                        ['10.000+', 10000],
+                        ['100.000+', 100000],
+                        ['500.000+', 500000],
+                        ['1.000.000+', 1000000]
+                      ].map(([label, val]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className={`tk-niche-panel-btn${(viewsApplied === null && label === 'Tất cả' && !viewsMinInput && !viewsMaxInput) || (viewsApplied && viewsApplied.min === val && viewsApplied.max == null) ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setViewsApplied(val == null ? null : { min: val, max: null });
+                            setViewsMinInput(val == null ? '' : String(val));
+                            setViewsMaxInput('');
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="tk-niche-panel-range">
+                      <label>Từ <input type="number" min="0" value={viewsMinInput} onChange={(e) => setViewsMinInput(e.target.value)} /></label>
+                      <label>Đến <input type="number" min="0" value={viewsMaxInput} onChange={(e) => setViewsMaxInput(e.target.value)} /></label>
+                      <button
+                        type="button"
+                        className="tk-niche-panel-apply"
+                        onClick={() =>
+                          setViewsApplied({
+                            min: viewsMinInput === '' ? null : Number(viewsMinInput),
+                            max: viewsMaxInput === '' ? null : Number(viewsMaxInput)
+                          })
+                        }
+                      >
+                        Áp dụng
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'subs' || subsApplied ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'subs' ? null : 'subs'))}
+                >
+                  Người đăng ký: ≤ 250.000
+                </button>
+                {filterOpen === 'subs' && (
+                  <div className="tk-niche-panel" role="group" aria-label="Người đăng ký">
+                    <div className="tk-niche-panel-presets">
+                      {[
+                        ['Tất cả', null],
+                        ['1.000+', 1000],
+                        ['10.000+', 10000],
+                        ['100.000+', 100000],
+                        ['500.000+', 500000],
+                        ['1 triệu+', 1000000]
+                      ].map(([label, val]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className={`tk-niche-panel-btn${(subsApplied === null && label === 'Tất cả') || (subsApplied && subsApplied.min === val && subsApplied.max == null) ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setSubsApplied(val == null ? null : { min: val, max: null });
+                            setSubsMinInput(val == null ? '' : String(val));
+                            setSubsMaxInput('');
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="tk-niche-panel-range">
+                      <label>Từ <input type="number" min="0" value={subsMinInput} onChange={(e) => setSubsMinInput(e.target.value)} /></label>
+                      <label>Đến <input type="number" min="0" value={subsMaxInput} onChange={(e) => setSubsMaxInput(e.target.value)} /></label>
+                      <button
+                        type="button"
+                        className="tk-niche-panel-apply"
+                        onClick={() =>
+                          setSubsApplied({
+                            min: subsMinInput === '' ? null : Number(subsMinInput),
+                            max: subsMaxInput === '' ? null : Number(subsMaxInput)
+                          })
+                        }
+                      >
+                        Áp dụng
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'type' || contentType !== 'all' ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'type' ? null : 'type'))}
+                >
+                  Loại nội dung
+                </button>
+                {filterOpen === 'type' && (
+                  <div className="tk-niche-panel" role="group" aria-label="Loại nội dung">
+                    <button type="button" className={`tk-niche-panel-btn${contentType === 'all' ? ' is-active' : ''}`} onClick={() => setContentType('all')}>
+                      Tất cả
+                    </button>
+                    <button type="button" className={`tk-niche-panel-btn${contentType === 'long' ? ' is-active' : ''}`} onClick={() => setContentType('long')}>
+                      Video dài (trên 3 phút)
+                    </button>
+                    <button type="button" className={`tk-niche-panel-btn${contentType === 'short' ? ' is-active' : ''}`} onClick={() => setContentType('short')}>
+                      Video ngắn (tối đa 3 phút)
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'country' || countries.length ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'country' ? null : 'country'))}
+                >
+                  Quốc gia kênh
+                </button>
+                {filterOpen === 'country' && (
+                  <div className="tk-niche-panel tk-niche-panel--countries" role="group" aria-label="Quốc gia kênh">
+                    <div className="tk-niche-country-list">
+                      {[...COUNTRIES, { code: '*', name: 'Toàn cầu' }].map((c) => (
+                        <label key={c.code} className="tk-niche-country">
+                          <input
+                            type="checkbox"
+                            checked={countries.includes(c.code)}
+                            onChange={(e) => {
+                              setCountries((prev) =>
+                                e.target.checked ? [...prev, c.code] : prev.filter((x) => x !== c.code)
+                              );
+                            }}
+                          />
+                          {c.name}
+                        </label>
+                      ))}
+                    </div>
+                    <div className="tk-niche-panel-actions">
+                      <button type="button" className="tk-niche-panel-apply" onClick={() => setCountries([])}>Bỏ chọn</button>
+                      <button type="button" className="tk-niche-panel-apply" onClick={() => setFilterOpen(null)}>Xong</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'more' || hdOnly || captionOnly || durApplied ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'more' ? null : 'more'))}
+                >
+                  Lọc thêm
+                </button>
+                {filterOpen === 'more' && (
+                  <div className="tk-niche-panel" role="group" aria-label="Lọc thêm">
+                    <label className="tk-niche-country">
+                      <input type="checkbox" checked={hdOnly} onChange={(e) => setHdOnly(e.target.checked)} /> Video HD
+                    </label>
+                    <label className="tk-niche-country">
+                      <input type="checkbox" checked={captionOnly} onChange={(e) => setCaptionOnly(e.target.checked)} /> Có phụ đề
+                    </label>
+                    <div className="tk-niche-panel-range-title">Thời lượng (phút)</div>
+                    <div className="tk-niche-panel-range">
+                      <label>Từ <input type="number" min="0" value={durMinInput} onChange={(e) => setDurMinInput(e.target.value)} /></label>
+                      <label>Đến <input type="number" min="0" value={durMaxInput} onChange={(e) => setDurMaxInput(e.target.value)} /></label>
+                      <button
+                        type="button"
+                        className="tk-niche-panel-apply"
+                        onClick={() =>
+                          setDurApplied({
+                            min: durMinInput === '' ? null : Number(durMinInput),
+                            max: durMaxInput === '' ? null : Number(durMaxInput)
+                          })
+                        }
+                      >
+                        Áp dụng
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="tk-niche-drop">
+                <button
+                  type="button"
+                  className={`tk-niche-chip${filterOpen === 'sort' || sortBy !== 'relevance' ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((prev) => (prev === 'sort' ? null : 'sort'))}
+                >
+                  Sắp xếp
+                </button>
+                {filterOpen === 'sort' && (
+                  <div className="tk-niche-panel" role="group" aria-label="Sắp xếp">
+                    <button type="button" className={`tk-niche-panel-btn${sortBy === 'relevance' ? ' is-active' : ''}`} onClick={() => { setSortBy('relevance'); setFilterOpen(null); }}>Phù hợp nhất</button>
+                    <button type="button" className={`tk-niche-panel-btn${sortBy === 'newest' ? ' is-active' : ''}`} onClick={() => { setSortBy('newest'); setFilterOpen(null); }}>Mới nhất</button>
+                    <button type="button" className={`tk-niche-panel-btn${sortBy === 'views' ? ' is-active' : ''}`} onClick={() => { setSortBy('views'); setFilterOpen(null); }}>Lượt xem cao</button>
+                    <button type="button" className={`tk-niche-panel-btn${sortBy === 'subs' ? ' is-active' : ''}`} onClick={() => { setSortBy('subs'); setFilterOpen(null); }}>Nhiều đăng ký</button>
+                  </div>
+                )}
+              </div>
+
               <button type="button" className="tk-niche-chip tk-niche-chip--red" onClick={clearFilters}>
                 Xóa bỏ lọc
               </button>
@@ -527,165 +702,6 @@ export default function NicheTab() {
                 {nicheData ? 'Quét lại' : 'Quét'}
               </button>
             </div>
-
-            {filterOpen === 'views' && (
-              <div className="tk-niche-panel" role="group" aria-label="Lượt xem">
-                {[
-                  ['Tất cả', null],
-                  ['10.000+', 10000],
-                  ['100.000+', 100000],
-                  ['500.000+', 500000],
-                  ['1.000.000+', 1000000]
-                ].map(([label, val]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`tk-niche-panel-btn${(viewsApplied === null && label === 'Tất cả' && !viewsMinInput && !viewsMaxInput) || (viewsApplied && viewsApplied.min === val && viewsApplied.max == null) ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setViewsApplied(val == null ? null : { min: val, max: null });
-                      setViewsMinInput(val == null ? '' : String(val));
-                      setViewsMaxInput('');
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <div className="tk-niche-panel-range">
-                  <label>Từ <input type="number" min="0" value={viewsMinInput} onChange={(e) => setViewsMinInput(e.target.value)} /></label>
-                  <label>Đến <input type="number" min="0" value={viewsMaxInput} onChange={(e) => setViewsMaxInput(e.target.value)} /></label>
-                  <button
-                    type="button"
-                    className="tk-niche-panel-apply"
-                    onClick={() =>
-                      setViewsApplied({
-                        min: viewsMinInput === '' ? null : Number(viewsMinInput),
-                        max: viewsMaxInput === '' ? null : Number(viewsMaxInput)
-                      })
-                    }
-                  >
-                    Áp dụng
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {filterOpen === 'subs' && (
-              <div className="tk-niche-panel" role="group" aria-label="Người đăng ký">
-                {[
-                  ['Tất cả', null],
-                  ['1.000+', 1000],
-                  ['10.000+', 10000],
-                  ['100.000+', 100000],
-                  ['500.000+', 500000],
-                  ['1 triệu+', 1000000]
-                ].map(([label, val]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`tk-niche-panel-btn${(subsApplied === null && label === 'Tất cả') || (subsApplied && subsApplied.min === val && subsApplied.max == null) ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setSubsApplied(val == null ? null : { min: val, max: null });
-                      setSubsMinInput(val == null ? '' : String(val));
-                      setSubsMaxInput('');
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <div className="tk-niche-panel-range">
-                  <label>Từ <input type="number" min="0" value={subsMinInput} onChange={(e) => setSubsMinInput(e.target.value)} /></label>
-                  <label>Đến <input type="number" min="0" value={subsMaxInput} onChange={(e) => setSubsMaxInput(e.target.value)} /></label>
-                  <button
-                    type="button"
-                    className="tk-niche-panel-apply"
-                    onClick={() =>
-                      setSubsApplied({
-                        min: subsMinInput === '' ? null : Number(subsMinInput),
-                        max: subsMaxInput === '' ? null : Number(subsMaxInput)
-                      })
-                    }
-                  >
-                    Áp dụng
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {filterOpen === 'type' && (
-              <div className="tk-niche-panel" role="group" aria-label="Loại nội dung">
-                <button type="button" className={`tk-niche-panel-btn${contentType === 'all' ? ' is-active' : ''}`} onClick={() => setContentType('all')}>
-                  Tất cả
-                </button>
-                <button type="button" className={`tk-niche-panel-btn${contentType === 'long' ? ' is-active' : ''}`} onClick={() => setContentType('long')}>
-                  Video dài (trên 3 phút)
-                </button>
-                <button type="button" className={`tk-niche-panel-btn${contentType === 'short' ? ' is-active' : ''}`} onClick={() => setContentType('short')}>
-                  Video ngắn (tối đa 3 phút)
-                </button>
-              </div>
-            )}
-
-            {filterOpen === 'country' && (
-              <div className="tk-niche-panel tk-niche-panel--countries" role="group" aria-label="Quốc gia kênh">
-                <div className="tk-niche-country-list">
-                  {[...COUNTRIES, { code: '*', name: 'Toàn cầu' }].map((c) => (
-                    <label key={c.code} className="tk-niche-country">
-                      <input
-                        type="checkbox"
-                        checked={countries.includes(c.code)}
-                        onChange={(e) => {
-                          setCountries((prev) =>
-                            e.target.checked ? [...prev, c.code] : prev.filter((x) => x !== c.code)
-                          );
-                        }}
-                      />
-                      {c.name}
-                    </label>
-                  ))}
-                </div>
-                <div className="tk-niche-panel-actions">
-                  <button type="button" className="tk-niche-panel-apply" onClick={() => setCountries([])}>Bỏ chọn</button>
-                  <button type="button" className="tk-niche-panel-apply" onClick={() => setFilterOpen(null)}>Xong</button>
-                </div>
-              </div>
-            )}
-
-            {filterOpen === 'more' && (
-              <div className="tk-niche-panel" role="group" aria-label="Lọc thêm">
-                <label className="tk-niche-country">
-                  <input type="checkbox" checked={hdOnly} onChange={(e) => setHdOnly(e.target.checked)} /> Video HD
-                </label>
-                <label className="tk-niche-country">
-                  <input type="checkbox" checked={captionOnly} onChange={(e) => setCaptionOnly(e.target.checked)} /> Có phụ đề
-                </label>
-                <div className="tk-niche-panel-range-title">Thời lượng (phút)</div>
-                <div className="tk-niche-panel-range">
-                  <label>Từ <input type="number" min="0" value={durMinInput} onChange={(e) => setDurMinInput(e.target.value)} /></label>
-                  <label>Đến <input type="number" min="0" value={durMaxInput} onChange={(e) => setDurMaxInput(e.target.value)} /></label>
-                  <button
-                    type="button"
-                    className="tk-niche-panel-apply"
-                    onClick={() =>
-                      setDurApplied({
-                        min: durMinInput === '' ? null : Number(durMinInput),
-                        max: durMaxInput === '' ? null : Number(durMaxInput)
-                      })
-                    }
-                  >
-                    Áp dụng
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {filterOpen === 'sort' && (
-              <div className="tk-niche-panel" role="group" aria-label="Sắp xếp">
-                <button type="button" className={`tk-niche-panel-btn${sortBy === 'relevance' ? ' is-active' : ''}`} onClick={() => { setSortBy('relevance'); setFilterOpen(null); }}>Phù hợp nhất</button>
-                <button type="button" className={`tk-niche-panel-btn${sortBy === 'newest' ? ' is-active' : ''}`} onClick={() => { setSortBy('newest'); setFilterOpen(null); }}>Mới nhất</button>
-                <button type="button" className={`tk-niche-panel-btn${sortBy === 'views' ? ' is-active' : ''}`} onClick={() => { setSortBy('views'); setFilterOpen(null); }}>Lượt xem cao</button>
-                <button type="button" className={`tk-niche-panel-btn${sortBy === 'subs' ? ' is-active' : ''}`} onClick={() => { setSortBy('subs'); setFilterOpen(null); }}>Nhiều đăng ký</button>
-              </div>
-            )}
           </div>
 
           {nicheData && (
