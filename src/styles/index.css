@@ -1365,6 +1365,7 @@ select.vtw-main-input { padding: 0 6px; }
   color: #fff;
 }
 .tk-niche-chip--red:hover { background: #b91c1c; }
+.tk-niche-chip { font: inherit; text-align: left; }
 .tk-niche-scan-chip {
   margin-left: auto;
   padding: 5px 16px;

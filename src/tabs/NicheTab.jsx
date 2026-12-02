@@ -23,6 +23,7 @@ export default function NicheTab() {
   const [targetCount, setTargetCount] = useState(100);
   const [keywordLimit, setKeywordLimit] = useState(50);
   const [timeRange, setTimeRange] = useState('30');
+  const [chip, setChip] = useState(null);
   const abort = useAbort();
   const stopRef = useRef(false);
 
@@ -373,12 +374,48 @@ export default function NicheTab() {
       <div className="vtw-niche-content">
         <div className="tk-niche-filters">
           <div className="tk-niche-scroll">
-            <span className="tk-niche-chip">Lượt xem</span>
-            <span className="tk-niche-chip">Người đăng ký ≤ 250.000</span>
-            <span className="tk-niche-chip">Loại nội dung</span>
-            <span className="tk-niche-chip">Quốc gia kênh</span>
-            <span className="tk-niche-chip">Lọc thêm</span>
-            <span className="tk-niche-chip">Sắp xếp</span>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Lượt xem' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Lượt xem' ? null : 'Lượt xem'))}
+            >
+              Lượt xem
+            </button>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Người đăng ký ≤ 250.000' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Người đăng ký ≤ 250.000' ? null : 'Người đăng ký ≤ 250.000'))}
+            >
+              Người đăng ký ≤ 250.000
+            </button>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Loại nội dung' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Loại nội dung' ? null : 'Loại nội dung'))}
+            >
+              Loại nội dung
+            </button>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Quốc gia kênh' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Quốc gia kênh' ? null : 'Quốc gia kênh'))}
+            >
+              Quốc gia kênh
+            </button>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Lọc thêm' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Lọc thêm' ? null : 'Lọc thêm'))}
+            >
+              Lọc thêm
+            </button>
+            <button
+              type="button"
+              className={`tk-niche-chip${chip === 'Sắp xếp' ? ' is-active' : ''}`}
+              onClick={() => setChip((prev) => (prev === 'Sắp xếp' ? null : 'Sắp xếp'))}
+            >
+              Sắp xếp
+            </button>
             <button type="button" className="tk-niche-chip tk-niche-chip--red" onClick={resetFilters}>
               Xóa bỏ lọc
             </button>
